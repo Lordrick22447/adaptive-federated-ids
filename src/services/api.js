@@ -150,31 +150,53 @@ export async function getExperimentResults() {
   });
 }
 
+const MOCK_INFERENCE_ERROR = 'Inference is unavailable in mock mode. No result is fabricated.';
+
+/** GET /api/models — saved model checkpoints available for inference */
+export async function getModels() {
+  if (USE_MOCK) throw new Error(MOCK_INFERENCE_ERROR);
+  return fetchJson('/models');
+}
+
+/** GET /api/samples — index and dataset label of each demo row */
+export async function getSamples() {
+  if (USE_MOCK) throw new Error(MOCK_INFERENCE_ERROR);
+  return fetchJson('/samples');
+}
+
+/** GET /api/samples/:index — the 70 features (in training order) and label of one demo row */
+export async function getSample(index) {
+  if (USE_MOCK) throw new Error(MOCK_INFERENCE_ERROR);
+  return fetchJson(`/samples/${encodeURIComponent(index)}`);
+}
+
 /**
- * POST /api/predict — not implemented on the backend yet.
+ * POST /api/predict — real inference with the saved MLP.
  * Never fabricates a result: any failure is surfaced to the caller.
  */
-export async function predictTraffic(features) {
-  if (USE_MOCK) {
-    throw new Error('Prediction is unavailable in mock mode. No result is fabricated.');
-  }
+export async function predictTraffic(features, { model, sampleIndex } = {}) {
+  if (USE_MOCK) throw new Error(MOCK_INFERENCE_ERROR);
   let response;
   try {
     response = await fetch(`${API_BASE}/predict`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(features),
+      body: JSON.stringify({ features, model, sample_index: sampleIndex ?? null }),
     });
   } catch {
     throw new Error('Backend unreachable. Prediction is unavailable.');
   }
-  if ([404, 405, 501].includes(response.status)) {
-    throw new Error('Prediction unavailable: POST /api/predict is not implemented on the backend yet.');
-  }
   if (!response.ok) {
-    throw new Error(`Prediction failed: ${response.status} ${response.statusText}`);
+    let detail = response.statusText;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === 'string') detail = body.detail;
+      else if (body.detail?.errors) detail = `${body.detail.message}: ${body.detail.errors.join('; ')}`;
+      else if (Array.isArray(body.detail)) detail = body.detail.map((d) => d.msg).join('; ');
+    } catch {
+      // non-JSON error body
+    }
+    throw new Error(`Prediction failed (${response.status}): ${detail}`);
   }
   return response.json();
 }
-
-export const defaultTrafficFeatures = mock.defaultTrafficFeatures;

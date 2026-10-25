@@ -56,10 +56,6 @@ def test_unknown_client_is_404():
     assert client.get("/api/clients/client-99").status_code == 404
 
 
-def test_predict_not_implemented():
-    assert client.post("/api/predict", json={}).status_code in (404, 405)
-
-
 def test_missing_artifacts_return_503(tmp_path, monkeypatch):
     monkeypatch.setattr(artifact_store, "ARTIFACTS_DIR", tmp_path)
     res = client.get("/api/experiments")

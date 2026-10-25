@@ -1,6 +1,6 @@
 # Artifact API (FastAPI)
 
-This API serves the saved ML results from `../artifacts/` to the React dashboard, read-only. It does not train anything or run a live federation. Flower is **not integrated**, and `POST /api/predict` is **not implemented yet**.
+This API serves the saved ML results from `../artifacts/` to the React dashboard, read-only. It does not train anything or run a live federation. Flower is **not integrated**. `POST /api/predict` runs real inference with the saved PyTorch MLP, scaler and label encoder. Nothing is retrained.
 
 Each response includes:
 - `status`: `ok`, `partial` or `unavailable`
@@ -18,12 +18,16 @@ If none of an endpoint's artifacts are found, it returns HTTP 503.
 | `GET /api/model` | Centralised and quality-aware metrics, the classification report, FedAvg round history, initial comparison, and which `.pt` files exist |
 | `GET /api/dataset` | Centralised metrics JSON, non-IID client partition counts, test-set support |
 | `GET /api/experiments` | Centralised, initial and non-IID comparisons; per-class, repeatability and paired macro-F1 CSVs |
+| `GET /api/models` | Saved `.pt` checkpoints that can be used for inference |
+| `GET /api/samples`, `GET /api/samples/{index}` | Rows of `demo_test_samples.csv`: the 70 features in the scaler's `feature_names_in_` order, plus the dataset label |
+| `POST /api/predict` | Body `{"features": {name: number, ...70}, "model"?: "noniid_quality_aware", "sample_index"?: int}`. Returns the prediction, softmax confidence, top-3 classes, model provenance (file, SHA-256, architecture) and `actual_label`. `actual_label` is set only when the features exactly match the stored sample. Errors: 422 invalid features, 400 unknown model, 503 artifacts unavailable. |
 
 ## Windows setup (PowerShell, from the project root)
 ```powershell
 cd backend
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
@@ -44,4 +48,4 @@ python -m pytest -q tests
 ```
 
 ## Note
-The frontend still uses mock data (`USE_MOCK = true` in `src/services/api.js`). Its pages also need to handle `null` fields and the response envelope before switching to this API.
+`demo_test_samples.csv` holds demonstration rows from the cleaned dataset. It is not a verified independent test set, and predictions on it do not measure generalisation.

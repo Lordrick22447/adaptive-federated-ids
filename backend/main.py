@@ -1,21 +1,25 @@
 """FastAPI backend serving saved ML artifacts to the React dashboard.
 
 Every value comes from a file in ARTIFACTS_DIR. Fields with no backing artifact are
-returned as null and listed under "unavailable" with the reason. No training, no
-live federation, no inference (POST /api/predict is intentionally not implemented).
+returned as null and listed under "unavailable" with the reason. No training and no
+live federation. POST /api/predict runs the saved MLP (see inference.py).
 """
+
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 import artifact_store as store
+import inference
 
 app = FastAPI(title="Adaptive Quality-Aware FL IDS — Artifact API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -125,7 +129,7 @@ def health():
         "artifactsDir": str(store.ARTIFACTS_DIR),
         "artifacts": files,
         "flower": "not integrated",
-        "predict": "not implemented",
+        "predict": "implemented (saved MLP, no retraining)",
     }
 
 
@@ -360,3 +364,83 @@ def experiments():
         },
     }
     return r.build()
+
+
+class PredictRequest(BaseModel):
+    features: Any
+    model: str = inference.DEFAULT_MODEL
+    sample_index: Optional[int] = None
+
+
+def _samples():
+    try:
+        return inference.load_samples()
+    except store.ArtifactMissing as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except inference.InferenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/models")
+def models():
+    return {
+        "default": inference.DEFAULT_MODEL,
+        "models": [
+            {"key": k, "file": f, "method": m, "setting": s, "available": store.exists(f)}
+            for k, (f, m, s) in inference.MODELS.items()
+        ],
+    }
+
+
+@app.get("/api/samples")
+def samples():
+    rows = _samples()
+    return {
+        "source": inference.SAMPLES_FILE,
+        "note": inference.SAMPLES_NOTE,
+        "count": len(rows),
+        "samples": [{"index": i, "label": label} for i, (_, label) in enumerate(rows)],
+    }
+
+
+@app.get("/api/samples/{index}")
+def sample(index: int):
+    rows = _samples()
+    if not 0 <= index < len(rows):
+        raise HTTPException(status_code=404, detail=f"Sample index out of range: {index} (0–{len(rows) - 1})")
+    features, label = rows[index]
+    return {
+        "index": index,
+        "source": inference.SAMPLES_FILE,
+        "note": inference.SAMPLES_NOTE,
+        "features": features,
+        "label": label,
+    }
+
+
+@app.post("/api/predict")
+def predict(req: PredictRequest):
+    if req.model not in inference.MODELS:
+        raise HTTPException(status_code=400, detail=f"Unknown model '{req.model}'. Options: {list(inference.MODELS)}")
+    try:
+        result = inference.predict(req.features, req.model)
+    except inference.InvalidInput as exc:
+        raise HTTPException(status_code=422, detail={"message": "Invalid features", "errors": exc.errors}) from exc
+    except inference.InferenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"Inference unavailable: {exc}") from exc
+
+    # The known label is reported separately and only when the submitted features are
+    # exactly the stored sample row (edited values have no ground truth).
+    result["actual_label"] = None
+    result["sample_index"] = req.sample_index
+    if req.sample_index is not None:
+        rows = _samples()
+        if not 0 <= req.sample_index < len(rows):
+            raise HTTPException(status_code=404, detail=f"Sample index out of range: {req.sample_index}")
+        stored, label = rows[req.sample_index]
+        if all(float(req.features[n]) == v for n, v in stored.items()):
+            result["actual_label"] = label
+            result["sample_note"] = inference.SAMPLES_NOTE
+        else:
+            result["sample_note"] = "Features differ from the stored sample, so no actual label applies."
+    return result

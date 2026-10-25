@@ -1,5 +1,12 @@
 fastapi>=0.110,<1.0
 uvicorn>=0.29,<1.0
+# inference (scikit-learn pinned to the version the scaler/encoder were saved with)
+numpy>=1.26
+joblib>=1.3
+scikit-learn==1.6.1
+# torch: install the CPU build with
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
 # tests
 pytest>=8.0
 httpx>=0.27
