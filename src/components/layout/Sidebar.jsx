@@ -74,7 +74,7 @@ export default function Sidebar({ open = false, onClose }) {
 
       <div className="border-t border-surface-border px-5 py-4">
         <p className="text-[10px] leading-relaxed text-gray-600">
-          B.Tech Final Year Project — Adaptive Federated Learning for Network Intrusion Detection
+          B.Tech Final Year Project — Adaptive Quality-Aware Federated Learning for Cyber Attack Detection
         </p>
       </div>
     </aside>

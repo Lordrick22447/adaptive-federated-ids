@@ -1,162 +1,180 @@
 /**
- * API service layer — swap mock implementations for fetch() when backend is ready.
+ * API service layer.
+ *
+ * Default: real mode — calls the FastAPI artifact backend (backend/main.py) via /api.
+ * Mock mode is a development-only option: set VITE_USE_MOCK=true (e.g. in .env.local).
+ * Mock responses are adapted to the backend's response shape and flagged `mock: true`.
  */
 
-import {
-  dashboardStats,
-  performanceOverRounds,
-  clients,
-  clientDetailsMap,
-  globalModelStats,
-  datasetStats,
-  experimentResults,
-  defaultTrafficFeatures,
-} from '../data/mockData.js';
+import * as mock from '../data/mockData.js';
 
 const API_BASE = '/api';
-const USE_MOCK = true; // Set to false when Python backend is available
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 const delay = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchJson(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json', ...options.headers },
+      ...options,
+    });
+  } catch {
+    throw new Error('Backend unreachable. Start the FastAPI server on port 8000 (see backend/README.md).');
+  }
   if (!response.ok) {
-    throw new Error(`API error: ${response.status} ${response.statusText}`);
+    let detail = '';
+    try {
+      const body = await response.json();
+      detail = typeof body.detail === 'string' ? body.detail : '';
+    } catch {
+      // non-JSON error body
+    }
+    if (response.status === 503) {
+      throw new Error('Required artifacts are unavailable on the backend (HTTP 503).');
+    }
+    throw new Error(`API error: ${response.status} ${detail || response.statusText}`);
   }
   return response.json();
 }
 
-/**
- * GET /api/dashboard
- * @returns {Promise<import('../types').DashboardStats & { performanceOverRounds: import('../types').PerformanceRound[] }>}
- */
+const mockEnvelope = (data) => ({
+  status: 'mock',
+  mock: true,
+  flower: 'not integrated',
+  sources: ['src/data/mockData.js'],
+  unavailable: {},
+  ...data,
+});
+
+const mockClient = (c) => ({
+  id: c.id,
+  name: c.name,
+  status: null,
+  dataProfile: c.dataProfile,
+  localSamples: c.localSamples,
+  qualityAwareWeight: null,
+  fedavgWeight: null,
+});
+
+/** GET /api/dashboard */
 export async function getDashboardStats() {
-  if (USE_MOCK) {
-    await delay();
-    return { ...dashboardStats, performanceOverRounds };
-  }
-  return fetchJson('/dashboard');
+  if (!USE_MOCK) return fetchJson('/dashboard');
+  await delay();
+  return mockEnvelope({
+    simulatedClients: mock.clients.length,
+    connectedClients: null,
+    communicationRound: null,
+    detectedAttacks: null,
+    globalModel: 'Mock fixture',
+    globalAccuracy: mock.dashboardStats.globalAccuracy,
+    globalF1: mock.dashboardStats.globalF1,
+    globalMacroF1: null,
+    performanceOverRoundsMethod: 'Mock fixture',
+    performanceOverRounds: mock.performanceOverRounds,
+  });
 }
 
-/**
- * GET /api/clients
- * @returns {Promise<import('../types').Client[]>}
- */
+/** GET /api/clients */
 export async function getClients() {
-  if (USE_MOCK) {
-    await delay();
-    return clients;
-  }
-  return fetchJson('/clients');
+  if (!USE_MOCK) return fetchJson('/clients');
+  await delay();
+  return mockEnvelope({ clients: mock.clients.map(mockClient) });
 }
 
-/**
- * GET /api/clients/:id
- * @param {string} clientId
- * @returns {Promise<import('../types').ClientDetails>}
- */
+/** GET /api/clients/:id */
 export async function getClientDetails(clientId) {
-  if (USE_MOCK) {
-    await delay();
-    const details = clientDetailsMap[clientId];
-    if (!details) throw new Error(`Client not found: ${clientId}`);
-    return details;
-  }
-  return fetchJson(`/clients/${clientId}`);
+  if (!USE_MOCK) return fetchJson(`/clients/${encodeURIComponent(clientId)}`);
+  await delay();
+  const d = mock.clientDetailsMap[clientId];
+  if (!d) throw new Error(`Client not found: ${clientId}`);
+  return mockEnvelope({
+    ...d,
+    localValidationMacroF1: null,
+    localValidationLoss: null,
+    fedavgWeight: null,
+    qualityAwareWeight: null,
+  });
 }
 
-/**
- * GET /api/model
- * @returns {Promise<import('../types').GlobalModelStats>}
- */
+/** GET /api/model */
 export async function getGlobalModelStats() {
-  if (USE_MOCK) {
-    await delay();
-    return globalModelStats;
-  }
-  return fetchJson('/model');
+  if (!USE_MOCK) return fetchJson('/model');
+  await delay();
+  const m = mock.globalModelStats;
+  return mockEnvelope({
+    globalModel: 'Mock fixture',
+    architecture: m.architecture,
+    featureCount: null,
+    classCount: null,
+    accuracy: m.accuracy,
+    precision: m.precision,
+    recall: m.recall,
+    f1: m.f1,
+    macroF1: null,
+    rocAuc: null,
+    convergenceMethod: 'Mock fixture',
+    convergence: m.convergence,
+    comparison: m.comparison.map((c) => ({ ...c, macroF1: null })),
+  });
 }
 
-/**
- * GET /api/dataset
- * @returns {Promise<import('../types').DatasetStats>}
- */
+/** GET /api/dataset */
 export async function getDatasetStats() {
-  if (USE_MOCK) {
-    await delay();
-    return datasetStats;
-  }
-  return fetchJson('/dataset');
+  if (!USE_MOCK) return fetchJson('/dataset');
+  await delay();
+  const d = mock.datasetStats;
+  return mockEnvelope({
+    name: d.name,
+    featureCount: d.featureCount,
+    numClasses: d.numClasses,
+    csvSources: d.csvSources,
+    classDistributionSource: 'Mock fixture',
+    partitionRecords: d.totalRecords,
+    benignRecords: d.benignRecords,
+    attackRecords: d.attackRecords,
+    mostFrequentAttack: d.mostFrequentAttack,
+    leastFrequentAttack: d.leastFrequentAttack,
+    classDistribution: d.classDistribution,
+  });
 }
 
-/**
- * GET /api/experiments
- * @returns {Promise<import('../types').ExperimentResult[]>}
- */
+/** GET /api/experiments */
 export async function getExperimentResults() {
-  if (USE_MOCK) {
-    await delay();
-    return experimentResults;
-  }
-  return fetchJson('/experiments');
+  if (!USE_MOCK) return fetchJson('/experiments');
+  await delay();
+  return mockEnvelope({
+    results: mock.experimentResults.map((r) => ({ ...r, setting: 'mock', macroF1: null })),
+    nonIid: { rounds: [], perClass: [], repeatability: { runs: [], summary: {}, pairedMacroF1: [] } },
+  });
 }
 
 /**
- * POST /api/predict
- * @param {import('../types').TrafficFeatures} features
- * @returns {Promise<import('../types').PredictResponse>}
+ * POST /api/predict — not implemented on the backend yet.
+ * Never fabricates a result: any failure is surfaced to the caller.
  */
 export async function predictTraffic(features) {
+  if (USE_MOCK) {
+    throw new Error('Prediction is unavailable in mock mode. No result is fabricated.');
+  }
+  let response;
   try {
-    const response = await fetch(`${API_BASE}/predict`, {
+    response = await fetch(`${API_BASE}/predict`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(features),
     });
-
-    if (response.ok) {
-      const data = await response.json();
-      return { ...data, demoMode: false };
-    }
   } catch {
-    // Backend unavailable — fall through to demo mode
+    throw new Error('Backend unreachable. Prediction is unavailable.');
   }
-
-  await delay(600);
-  return runDemoPrediction(features);
+  if ([404, 405, 501].includes(response.status)) {
+    throw new Error('Prediction unavailable: POST /api/predict is not implemented on the backend yet.');
+  }
+  if (!response.ok) {
+    throw new Error(`Prediction failed: ${response.status} ${response.statusText}`);
+  }
+  return response.json();
 }
 
-/**
- * Demo-mode prediction when backend is unavailable.
- * Uses simple heuristics — NOT a real ML model.
- * @param {import('../types').TrafficFeatures} features
- * @returns {import('../types').PredictResponse}
- */
-function runDemoPrediction(features) {
-  const isSuspicious =
-    features.flowPacketsPerSec > 100 ||
-    features.totalForwardPackets > 500 ||
-    features.destinationPort === 22 && features.flowDuration < 5000;
-
-  if (isSuspicious) {
-    return {
-      prediction: 'ATTACK',
-      confidence: 0.78 + Math.random() * 0.15,
-      model_version: 'demo-heuristic-v0',
-      attackCategory: features.flowPacketsPerSec > 100 ? 'DDoS' : 'SSH-Patator',
-      demoMode: true,
-    };
-  }
-
-  return {
-    prediction: 'BENIGN',
-    confidence: 0.85 + Math.random() * 0.12,
-    model_version: 'demo-heuristic-v0',
-    demoMode: true,
-  };
-}
-
-export { defaultTrafficFeatures };
+export const defaultTrafficFeatures = mock.defaultTrafficFeatures;

@@ -8,12 +8,14 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
+import { pct } from '../../utils/format';
 
 const COLORS = {
   accuracy: '#3b82f6',
   precision: '#22c55e',
   recall: '#f59e0b',
   f1: '#06b6d4',
+  macroF1: '#a855f7',
 };
 
 function CustomTooltip({ active, payload, label }) {
@@ -23,14 +25,24 @@ function CustomTooltip({ active, payload, label }) {
       <p className="mb-1 font-medium text-white">Round {label}</p>
       {payload.map((entry) => (
         <p key={entry.name} style={{ color: entry.color }}>
-          {entry.name}: {(entry.value * 100).toFixed(1)}%
+          {entry.name}: {pct(entry.value)}
         </p>
       ))}
     </div>
   );
 }
 
+const SERIES = [
+  { key: 'accuracy', name: 'Accuracy' },
+  { key: 'precision', name: 'Precision' },
+  { key: 'recall', name: 'Recall' },
+  { key: 'f1', name: 'Weighted F1' },
+  { key: 'macroF1', name: 'Macro F1' },
+];
+
 export default function PerformanceLineChart({ data }) {
+  // Only draw series that have at least one saved value.
+  const series = SERIES.filter(({ key }) => data.some((d) => typeof d[key] === 'number'));
   return (
     <ResponsiveContainer width="100%" height={320}>
       <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
@@ -49,10 +61,9 @@ export default function PerformanceLineChart({ data }) {
         />
         <Tooltip content={<CustomTooltip />} />
         <Legend wrapperStyle={{ fontSize: 12, color: '#9ca3af' }} />
-        <Line type="monotone" dataKey="accuracy" name="Accuracy" stroke={COLORS.accuracy} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="precision" name="Precision" stroke={COLORS.precision} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="recall" name="Recall" stroke={COLORS.recall} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="f1" name="F1 Score" stroke={COLORS.f1} strokeWidth={2} dot={false} />
+        {series.map(({ key, name }) => (
+          <Line key={key} type="monotone" dataKey={key} name={name} stroke={COLORS[key]} strokeWidth={2} dot={{ r: 3 }} />
+        ))}
       </LineChart>
     </ResponsiveContainer>
   );

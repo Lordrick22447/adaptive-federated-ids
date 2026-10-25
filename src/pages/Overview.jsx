@@ -5,6 +5,7 @@ import { StatCard, Card, LoadingSpinner, ErrorMessage, PageHeader } from '../com
 import PerformanceLineChart from '../components/charts/PerformanceLineChart';
 import ClientStatusCard from '../components/ClientCard';
 import PipelineVisualization from '../components/PipelineVisualization';
+import { pct, text, NA } from '../utils/format';
 
 export default function Overview() {
   const { data: stats, loading: statsLoading, error: statsError, refetch: refetchStats } = useApi(getDashboardStats);
@@ -19,42 +20,34 @@ export default function Overview() {
       <PageHeader
         title="Federated Intrusion Detection System"
         subtitle="Privacy-Preserving Network Security under Non-IID Data"
-        badge="Prototype — Simulated Data"
+        badge={stats.mock ? 'Mock data (development)' : 'Saved experiment artifacts'}
       />
 
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatCard label="Connected Clients" value={stats.connectedClients} icon={Users} variant="accent" />
-        <StatCard label="Communication Round" value={stats.communicationRound} icon={RefreshCw} />
-        <StatCard
-          label="Global Model Accuracy"
-          value={`${(stats.globalAccuracy * 100).toFixed(1)}`}
-          suffix="%"
-          icon={Target}
-          variant="success"
-        />
-        <StatCard
-          label="Global F1 Score"
-          value={`${(stats.globalF1 * 100).toFixed(1)}`}
-          suffix="%"
-          icon={Crosshair}
-          variant="success"
-        />
-        <StatCard label="Detected Attacks" value={stats.detectedAttacks.toLocaleString()} icon={ShieldAlert} variant="warning" />
+        <StatCard label="Simulated Clients" value={text(stats.simulatedClients)} icon={Users} variant="accent" />
+        <StatCard label="Saved FedAvg Rounds" value={stats.performanceOverRounds.length || NA} icon={RefreshCw} />
+        <StatCard label="Global Model Accuracy" value={pct(stats.globalAccuracy)} icon={Target} variant="success" />
+        <StatCard label="Global Weighted F1" value={pct(stats.globalF1)} icon={Crosshair} variant="success" />
+        <StatCard label="Global Macro F1" value={pct(stats.globalMacroF1)} icon={ShieldAlert} variant="warning" />
       </div>
 
       <div className="mb-8 grid gap-6 lg:grid-cols-3">
-        <Card title="Global Model Performance" subtitle="Metrics over communication rounds (prototype)" className="lg:col-span-2">
+        <Card
+          title="Global Model Performance"
+          subtitle={`${text(stats.performanceOverRoundsMethod)} — metrics per saved round`}
+          className="lg:col-span-2"
+        >
           <PerformanceLineChart data={stats.performanceOverRounds} />
         </Card>
 
-        <Card title="Federated Learning Pipeline" subtitle={`Current round: ${stats.communicationRound}`}>
-          <PipelineVisualization currentRound={stats.communicationRound} />
+        <Card title="Federated Learning Pipeline" subtitle="Offline simulation; no live round (Flower not integrated)">
+          <PipelineVisualization />
         </Card>
       </div>
 
-      <Card title="Client Status" subtitle="Heterogeneous client environments (simulated)">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {clients.map((client) => (
+      <Card title="Client Status" subtitle="Simulated non-IID clients — aggregation weights from the non-IID experiment">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {clients.clients.map((client) => (
             <ClientStatusCard key={client.id} client={client} />
           ))}
         </div>

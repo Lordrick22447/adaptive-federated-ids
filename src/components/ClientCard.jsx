@@ -1,5 +1,6 @@
 import { Server, Monitor, Wifi } from 'lucide-react';
 import { Badge } from './ui';
+import { count, fixed, text } from '../utils/format';
 
 export default function ClientStatusCard({ client }) {
   return (
@@ -9,20 +10,20 @@ export default function ClientStatusCard({ client }) {
           <Monitor size={16} className="text-accent" />
           <span className="text-sm font-medium text-white">{client.name}</span>
         </div>
-        <Badge variant={client.status}>{client.status}</Badge>
+        <Badge variant="prototype">simulated</Badge>
       </div>
       <dl className="space-y-2 text-xs">
-        <div className="flex justify-between">
+        <div className="flex justify-between gap-2">
           <dt className="text-gray-500">Data Profile</dt>
-          <dd className="text-gray-300">{client.dataProfile}</dd>
+          <dd className="text-right text-gray-300">{text(client.dataProfile)}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-gray-500">Local Samples</dt>
-          <dd className="font-mono text-gray-300">{client.localSamples.toLocaleString()}</dd>
+          <dd className="font-mono text-gray-300">{count(client.localSamples)}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-gray-500">Model Status</dt>
-          <dd className="text-gray-300">{client.modelStatus}</dd>
+          <dt className="text-gray-500">Quality-aware Weight</dt>
+          <dd className="font-mono text-gray-300">{fixed(client.qualityAwareWeight, 3)}</dd>
         </div>
       </dl>
     </div>
@@ -34,7 +35,7 @@ export function NetworkNode({ type, label, data, isCenter = false }) {
 
   return (
     <div
-      className={`relative flex flex-col items-center rounded-lg border p-4 ${
+      className={`relative flex min-w-0 flex-col items-center break-words rounded-lg border p-3 ${
         isCenter
           ? 'border-accent/40 bg-accent/5'
           : 'border-surface-border bg-surface-card'
@@ -53,15 +54,15 @@ export function NetworkNode({ type, label, data, isCenter = false }) {
             </div>
           )}
           {data.dataProfile && (
-            <div className="flex justify-between gap-2">
+            <div className="flex flex-col">
               <span className="text-gray-500">Distribution</span>
-              <span className="text-right text-gray-300">{data.dataProfile}</span>
+              <span className="min-w-0 text-gray-300">{data.dataProfile}</span>
             </div>
           )}
-          {data.localSamples && (
+          {typeof data.localSamples === 'number' && (
             <div className="flex justify-between">
               <span className="text-gray-500">Samples</span>
-              <span className="font-mono text-gray-300">{data.localSamples.toLocaleString()}</span>
+              <span className="font-mono text-gray-300">{count(data.localSamples)}</span>
             </div>
           )}
           {data.modelStatus && (
@@ -76,10 +77,10 @@ export function NetworkNode({ type, label, data, isCenter = false }) {
               <span className="text-gray-400">{data.lastUpdate}</span>
             </div>
           )}
-          {data.localAccuracy && (
+          {typeof data.qualityAwareWeight === 'number' && (
             <div className="flex justify-between">
-              <span className="text-gray-500">Local Acc.</span>
-              <span className="font-mono text-accent-green">{(data.localAccuracy * 100).toFixed(1)}%</span>
+              <span className="text-gray-500">QA Weight</span>
+              <span className="font-mono text-accent-green">{fixed(data.qualityAwareWeight, 3)}</span>
             </div>
           )}
         </div>

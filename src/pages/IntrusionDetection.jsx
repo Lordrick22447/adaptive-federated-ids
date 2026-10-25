@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Search, ShieldCheck, ShieldAlert, AlertTriangle } from 'lucide-react';
 import { predictTraffic, defaultTrafficFeatures } from '../services/api';
-import { Card, PageHeader, Badge, DemoBadge, LoadingSpinner } from '../components/ui';
+import { Card, PageHeader, Badge, LoadingSpinner } from '../components/ui';
+import { pct, text } from '../utils/format';
 
 const featureFields = [
   { key: 'destinationPort', label: 'Destination Port', type: 'number' },
@@ -49,7 +50,16 @@ export default function IntrusionDetection() {
       <PageHeader
         title="Intrusion Detection"
         subtitle="Analyze network flow features using the global federated model"
+        badge="Inference not implemented"
       />
+
+      <div className="mb-6 flex items-start gap-3 rounded-lg border border-accent-amber/30 bg-accent-amber/5 px-4 py-3">
+        <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-accent-amber" />
+        <p className="text-sm text-gray-300">
+          Real inference is not available yet. The saved PyTorch MLP expects 70 preprocessed (scaled) features; this
+          12-field form is not a valid model input. No prediction is fabricated.
+        </p>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Network Flow Features" subtitle="Enter flow-level features for classification">
@@ -96,7 +106,7 @@ export default function IntrusionDetection() {
                   Enter flow features and click &quot;Analyze Traffic&quot; to classify the network flow.
                 </p>
                 <p className="mt-2 text-xs text-gray-600">
-                  Will attempt POST /api/predict — falls back to Demo Mode if backend is unavailable.
+                  Calls POST /api/predict. Any failure is shown as an error; no fallback result is generated.
                 </p>
               </div>
             )}
@@ -116,17 +126,6 @@ export default function IntrusionDetection() {
 
             {result && !loading && (
               <div className="space-y-6">
-                {result.demoMode && (
-                  <div className="rounded border border-accent-cyan/30 bg-accent-cyan/5 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <DemoBadge label="Demo Mode" />
-                      <span className="text-xs text-gray-400">
-                        Backend unavailable — using heuristic placeholder, not the trained model.
-                      </span>
-                    </div>
-                  </div>
-                )}
-
                 <div
                   className={`flex flex-col items-center rounded-lg border p-8 ${
                     isAttack
@@ -148,10 +147,10 @@ export default function IntrusionDetection() {
                     </p>
                   )}
                   <p className="mt-4 font-mono text-sm text-gray-400">
-                    Confidence: <span className="text-white">{(result.confidence * 100).toFixed(1)}%</span>
+                    Confidence: <span className="text-white">{pct(result.confidence)}</span>
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    Model: {result.model_version}
+                    Model: {text(result.model_version)}
                   </p>
                 </div>
               </div>
@@ -159,28 +158,16 @@ export default function IntrusionDetection() {
           </Card>
 
           <Card title="API Integration">
-            <div className="space-y-3 font-mono text-xs">
-              <div className="rounded bg-surface-raised p-3">
-                <p className="text-accent">POST /api/predict</p>
-                <pre className="mt-2 overflow-x-auto text-gray-400">
-{`{
-  "destinationPort": 443,
-  "flowDuration": 120000,
-  ...
-}`}
-                </pre>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt className="font-mono text-accent">POST /api/predict</dt>
+                <dd className="text-accent-amber">Not implemented</dd>
               </div>
-              <div className="rounded bg-surface-raised p-3">
-                <p className="text-accent-green">Response</p>
-                <pre className="mt-2 overflow-x-auto text-gray-400">
-{`{
-  "prediction": "BENIGN",
-  "confidence": 0.94,
-  "model_version": "global-v1"
-}`}
-                </pre>
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Required input</dt>
+                <dd className="text-gray-300">70 scaled features</dd>
               </div>
-            </div>
+            </dl>
           </Card>
         </div>
       </div>

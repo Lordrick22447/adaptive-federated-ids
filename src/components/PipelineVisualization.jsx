@@ -1,7 +1,6 @@
 import { ArrowDown, Circle } from 'lucide-react';
-import { CURRENT_ROUND } from '../data/mockData';
-
-export default function PipelineVisualization({ currentRound = CURRENT_ROUND }) {
+// Highlights a step only when a live round is supplied; saved artifacts have none.
+export default function PipelineVisualization({ currentRound = null }) {
   const steps = [
     { id: 1, label: 'Global Model', highlight: false },
     { id: 2, label: 'Distribute Model', highlight: currentRound },
@@ -11,7 +10,7 @@ export default function PipelineVisualization({ currentRound = CURRENT_ROUND }) 
     { id: 6, label: 'Updated Global Model', highlight: false },
   ];
 
-  const activeStep = 2;
+  const activeStep = currentRound ? 2 : -1;
 
   return (
     <div className="flex flex-col items-center gap-1 py-2">

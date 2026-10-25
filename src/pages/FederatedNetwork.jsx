@@ -5,10 +5,12 @@ import { Card, LoadingSpinner, ErrorMessage, PageHeader, DemoBadge } from '../co
 import { NetworkNode } from '../components/ClientCard';
 
 export default function FederatedNetwork() {
-  const { data: clients, loading, error, refetch } = useApi(getClients);
+  const { data, loading, error, refetch } = useApi(getClients);
 
   if (loading) return <LoadingSpinner message="Loading network topology..." />;
   if (error) return <ErrorMessage message={error} onRetry={refetch} />;
+
+  const clients = data.clients;
 
   return (
     <div>
@@ -35,20 +37,14 @@ export default function FederatedNetwork() {
               {/* Connection lines */}
               <svg className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 0 }}>
                 {clients.map((_, i) => {
-                  const positions = [
-                    { x1: '50%', y1: '35%', x2: '15%', y2: '75%' },
-                    { x1: '50%', y1: '35%', x2: '38%', y2: '75%' },
-                    { x1: '50%', y1: '35%', x2: '62%', y2: '75%' },
-                    { x1: '50%', y1: '35%', x2: '85%', y2: '75%' },
-                  ];
-                  const pos = positions[i];
+                  const x2 = `${((i + 0.5) / clients.length) * 100}%`;
                   return (
                     <line
                       key={i}
-                      x1={pos.x1}
-                      y1={pos.y1}
-                      x2={pos.x2}
-                      y2={pos.y2}
+                      x1="50%"
+                      y1="35%"
+                      x2={x2}
+                      y2="75%"
                       stroke="#3b82f6"
                       strokeWidth="1"
                       strokeDasharray="6 4"
@@ -65,14 +61,14 @@ export default function FederatedNetwork() {
                     type="server"
                     label="FEDERATED SERVER"
                     isCenter
-                    data={{
-                      modelStatus: 'Aggregating',
-                      lastUpdate: 'Round 12',
-                    }}
+                    data={{ modelStatus: 'Offline results (saved artifacts)' }}
                   />
                 </div>
 
-                <div className="grid w-full grid-cols-2 gap-4 md:grid-cols-4">
+                <div
+                  className="grid w-full gap-3"
+                  style={{ gridTemplateColumns: `repeat(${clients.length}, minmax(0, 1fr))` }}
+                >
                   {clients.map((client) => (
                     <NetworkNode
                       key={client.id}
@@ -118,24 +114,24 @@ export default function FederatedNetwork() {
           <Card title="Communication Status">
             <dl className="space-y-3 text-sm">
               <div className="flex justify-between">
-                <dt className="text-gray-500">Active Clients</dt>
-                <dd className="font-mono text-accent-green">{clients.filter((c) => c.status === 'online').length} / {clients.length}</dd>
+                <dt className="text-gray-500">Simulated Clients</dt>
+                <dd className="font-mono text-accent-green">{clients.length}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-gray-500">Current Round</dt>
-                <dd className="font-mono text-white">12</dd>
+                <dt className="text-gray-500">Live Round</dt>
+                <dd className="text-gray-400">None (offline results)</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-gray-500">Protocol</dt>
-                <dd className="text-gray-300">Flower (planned)</dd>
+                <dt className="text-gray-500">Flower</dt>
+                <dd className="text-gray-300">{data.flower}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Aggregation</dt>
-                <dd className="text-gray-300">Adaptive (proposed)</dd>
+                <dd className="text-gray-300">FedAvg, quality-aware</dd>
               </div>
             </dl>
             <div className="mt-4">
-              <DemoBadge label="Awaiting backend integration" />
+              <DemoBadge label={data.mock ? 'Mock data (development)' : 'From saved artifacts'} />
             </div>
           </Card>
         </div>

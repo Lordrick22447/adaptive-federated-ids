@@ -1,10 +1,10 @@
 /**
- * Mock / prototype data for the Federated IDS dashboard.
- * Replace consumption via src/services/api.js when backend is ready.
+ * DEVELOPMENT FIXTURES ONLY — NOT experimental results.
+ * Used only when VITE_USE_MOCK=true; the demonstration uses the FastAPI artifact backend.
  */
 
 export const dashboardStats = {
-  connectedClients: 4,
+  connectedClients: 5,
   communicationRound: 12,
   globalAccuracy: 0.962,
   globalF1: 0.958,
@@ -79,9 +79,38 @@ export const clients = [
     localRecall: 0.939,
     localF1: 0.94,
   },
+  {
+    id: 'client-05',
+    name: 'Client 05',
+    status: 'online',
+    dataProfile: 'Mock fixture',
+    localSamples: 400000,
+    modelStatus: 'Updated',
+    lastUpdate: 'Mock',
+    localAccuracy: 0.95,
+    localPrecision: 0.95,
+    localRecall: 0.95,
+    localF1: 0.95,
+  },
 ];
 
 export const clientDetailsMap = {
+  'client-05': {
+    id: 'client-05',
+    name: 'Client 05',
+    samples: 400000,
+    benignPercent: 50,
+    attackPercent: 50,
+    dominantAttackType: 'Mock fixture',
+    localAccuracy: 0.95,
+    localPrecision: 0.95,
+    localRecall: 0.95,
+    localF1: 0.95,
+    classDistribution: [
+      { label: 'BENIGN', count: 200000 },
+      { label: 'Mock attack', count: 200000 },
+    ],
+  },
   'client-01': {
     id: 'client-01',
     name: 'Client 01',
@@ -162,7 +191,7 @@ export const clientDetailsMap = {
 
 export const globalModelStats = {
   status: 'Training',
-  architecture: 'BiGRU Candidate',
+  architecture: 'MLP (PyTorch)',
   currentRound: 12,
   trainingLoss: 0.0842,
   validationLoss: 0.1127,

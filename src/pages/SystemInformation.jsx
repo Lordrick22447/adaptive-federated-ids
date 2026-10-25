@@ -1,8 +1,8 @@
 import { Card, PageHeader } from '../components/ui';
 
 const techStack = [
-  'Python', 'PyTorch', 'Flower', 'Pandas', 'NumPy',
-  'Scikit-learn', 'Matplotlib', 'Jupyter', 'React',
+  'Python', 'PyTorch', 'Pandas', 'NumPy', 'Scikit-learn',
+  'Matplotlib', 'Jupyter', 'FastAPI', 'React',
 ];
 
 const domains = [
@@ -14,8 +14,8 @@ const domains = [
 
 const researchFocus = [
   'Non-IID client data distribution',
-  'Local data balancing techniques',
-  'Adaptive aggregation strategies',
+  'Quality-aware aggregation (vs. FedAvg)',
+  'Repeatability across random seeds',
   'Privacy-preserving collaborative learning',
 ];
 
@@ -29,7 +29,7 @@ export default function SystemInformation() {
 
       <div className="mb-8 rounded-lg border border-surface-border bg-surface-card px-6 py-5">
         <h2 className="text-lg font-semibold text-white">
-          Adaptive Federated Learning with Local Data Balancing for Robust Privacy-Preserving Network Intrusion Detection under Non-IID Data Distribution
+          Adaptive Quality-Aware Federated Learning for Privacy-Preserving Cyber Attack Detection under Non-IID Data Distribution
         </h2>
         <p className="mt-2 text-sm text-gray-400">
           B.Tech Computer Science — Final Year Research Project
@@ -55,8 +55,12 @@ export default function SystemInformation() {
                 <dd className="text-gray-300">React + Vite + Tailwind CSS</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-gray-500">Backend (planned)</dt>
-                <dd className="text-gray-300">Python + FastAPI + Flower</dd>
+                <dt className="text-gray-500">Backend</dt>
+                <dd className="text-gray-300">FastAPI (saved artifacts)</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Flower</dt>
+                <dd className="text-accent-amber">Not integrated</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Visualization</dt>
@@ -116,13 +120,13 @@ export default function SystemInformation() {
           <div className="rounded border border-surface-border bg-surface-raised p-4">
             <p className="font-medium text-white">Federated Layer</p>
             <p className="mt-2 text-xs leading-relaxed text-gray-400">
-              Flower-based federated training with adaptive aggregation and local data balancing to handle heterogeneous client distributions.
+              Five simulated clients trained with FedAvg and quality-aware aggregation in the ML prototype. Flower integration is not yet complete.
             </p>
           </div>
           <div className="rounded border border-surface-border bg-surface-raised p-4">
             <p className="font-medium text-white">Presentation Layer</p>
             <p className="mt-2 text-xs leading-relaxed text-gray-400">
-              This React dashboard consumes backend API endpoints to visualize training progress, client metrics, and intrusion detection results.
+              This React dashboard reads saved experiment results from the FastAPI backend to visualise client partitions, aggregation weights, and evaluation metrics.
             </p>
           </div>
         </div>
