@@ -1,0 +1,362 @@
+"""FastAPI backend serving saved ML artifacts to the React dashboard.
+
+Every value comes from a file in ARTIFACTS_DIR. Fields with no backing artifact are
+returned as null and listed under "unavailable" with the reason. No training, no
+live federation, no inference (POST /api/predict is intentionally not implemented).
+"""
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+import artifact_store as store
+
+app = FastAPI(title="Adaptive Quality-Aware FL IDS — Artifact API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+INITIAL = "initial"
+NON_IID = "non-iid"
+
+
+class Response:
+    """Collects data, the artifact files it came from, and fields that are unavailable."""
+
+    def __init__(self):
+        self.data = {}
+        self.sources = set()
+        self.unavailable = {}
+
+    def load(self, loader, filename):
+        try:
+            value = loader(filename)
+        except store.ArtifactMissing:
+            self.unavailable[filename] = "Artifact file not found."
+            return None
+        self.sources.add(filename)
+        return value
+
+    def missing(self, field, reason):
+        self.data[field] = None
+        self.unavailable[field] = reason
+
+    def build(self):
+        if not self.sources:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "unavailable", "unavailable": self.unavailable},
+            )
+        return {
+            "status": "partial" if self.unavailable else "ok",
+            "mode": "offline-artifacts",
+            "flower": "not integrated",
+            **self.data,
+            "sources": sorted(self.sources),
+            "unavailable": self.unavailable,
+        }
+
+
+def client_id(name):
+    # "Client 1" -> "client-1"
+    return name.strip().lower().replace(" ", "-")
+
+
+def class_columns(row):
+    return {k: v for k, v in row.items() if k not in ("Client", "Total Samples")}
+
+
+def dominant_attack(counts):
+    attacks = {k: v for k, v in counts.items() if k != "BENIGN"}
+    return max(attacks, key=attacks.get) if attacks else None
+
+
+def client_records(r):
+    """Merge non-IID client distribution with non-IID aggregation weights."""
+    dist = r.load(store.read_csv, "non_iid_client_distribution.csv")
+    if dist is None:
+        return None
+    weights = r.load(store.read_csv, "noniid_aggregation_weights.csv") or []
+    weights_by_name = {w["Client"]: w for w in weights}
+    initial_weights = r.load(store.read_json, "quality_aware_aggregation_weights.json") or {}
+
+    records = []
+    for row in dist:
+        counts = class_columns(row)
+        total = row["Total Samples"]
+        benign = counts.get("BENIGN", 0)
+        w = weights_by_name.get(row["Client"], {})
+        cid = client_id(row["Client"])
+        records.append({
+            "id": cid,
+            "name": row["Client"],
+            "samples": total,
+            "benignPercent": round(100 * benign / total, 2) if total else None,
+            "attackPercent": round(100 * (total - benign) / total, 2) if total else None,
+            "dominantAttackType": dominant_attack(counts),
+            "classDistribution": [{"label": k, "count": v} for k, v in counts.items()],
+            "trainingSamples": w.get("Training Samples"),
+            "localValidationMacroF1": w.get("Local Validation Macro F1"),
+            "localValidationLoss": w.get("Local Validation Loss"),
+            "fedavgWeight": w.get("FedAvg Weight"),
+            "qualityRawScore": w.get("Quality Raw Score"),
+            "qualityAwareWeight": w.get("Quality-aware Weight"),
+            "initialQualityAwareWeight": initial_weights.get(cid.replace("-", "_")),
+        })
+    return records
+
+
+CLIENT_UNAVAILABLE = {
+    "status": "No live clients; these are simulated non-IID partitions from saved artifacts.",
+    "localAccuracy": "Per-client local accuracy/precision/recall/F1 were not saved; "
+                     "only local validation macro F1 and loss are available.",
+    "lastUpdate": "No live training rounds.",
+}
+
+
+@app.get("/api/health")
+def health():
+    files = sorted(p.name for p in store.ARTIFACTS_DIR.glob("*") if p.is_file())
+    return {
+        "status": "ok" if files else "unavailable",
+        "artifactsDir": str(store.ARTIFACTS_DIR),
+        "artifacts": files,
+        "flower": "not integrated",
+        "predict": "not implemented",
+    }
+
+
+@app.get("/api/dashboard")
+def dashboard():
+    r = Response()
+    qa = r.load(store.read_json, "quality_aware_metrics.json")
+    rounds = r.load(store.read_csv, "fedavg_five_rounds.csv")
+    dist = r.load(store.read_csv, "non_iid_client_distribution.csv")
+
+    r.missing("connectedClients", "No live federation is running; see simulatedClients.")
+    r.missing("communicationRound", "No live training round; saved runs are complete.")
+    r.missing("detectedAttacks", "No live traffic is monitored.")
+    r.data["simulatedClients"] = len(dist) if dist is not None else None
+    if qa:
+        r.data.update({
+            "globalModel": "Quality-aware (initial experiment)",
+            "globalAccuracy": qa.get("accuracy"),
+            "globalF1": qa.get("weighted_f1"),
+            "globalMacroF1": qa.get("macro_f1"),
+        })
+    r.data["performanceOverRoundsMethod"] = "FedAvg (initial experiment)"
+    r.data["performanceOverRounds"] = [
+        {
+            "round": row["round"],
+            "accuracy": row["accuracy"],
+            "precision": None,
+            "recall": None,
+            "f1": row["weighted_f1"],
+            "macroF1": row["macro_f1"],
+            "meanLocalLoss": row["mean_local_loss"],
+        }
+        for row in rounds or []
+    ]
+    if rounds:
+        r.unavailable["performanceOverRounds.precision/recall"] = "Not saved per round."
+    return r.build()
+
+
+@app.get("/api/clients")
+def clients():
+    r = Response()
+    records = client_records(r)
+    if records is None:
+        return r.build()
+    r.data["setting"] = NON_IID
+    r.data["clients"] = [
+        {
+            "id": c["id"],
+            "name": c["name"],
+            "status": None,
+            "dataProfile": f"Dominant attack: {c['dominantAttackType']}",
+            "localSamples": c["samples"],
+            "trainingSamples": c["trainingSamples"],
+            "localValidationMacroF1": c["localValidationMacroF1"],
+            "qualityAwareWeight": c["qualityAwareWeight"],
+            "fedavgWeight": c["fedavgWeight"],
+        }
+        for c in records
+    ]
+    r.unavailable.update(CLIENT_UNAVAILABLE)
+    return r.build()
+
+
+@app.get("/api/clients/{cid}")
+def client_details(cid: str):
+    r = Response()
+    records = client_records(r)
+    if records is None:
+        return r.build()
+    match = next((c for c in records if c["id"] == cid), None)
+    if match is None:
+        raise HTTPException(status_code=404, detail=f"Client not found: {cid}")
+    r.data["setting"] = NON_IID
+    r.data.update(match)
+    r.unavailable.update(CLIENT_UNAVAILABLE)
+    return r.build()
+
+
+@app.get("/api/model")
+def model():
+    r = Response()
+    central = r.load(store.read_json, "centralised_mlp_metrics.json")
+    qa = r.load(store.read_json, "quality_aware_metrics.json")
+    report = r.load(store.read_csv, "quality_aware_classification_report.csv")
+    rounds = r.load(store.read_csv, "fedavg_five_rounds.csv")
+    comparison = r.load(store.read_csv, "initial_method_comparison.csv")
+
+    model_files = [
+        "centralised_mlp.pt", "fedavg_global_model.pt", "quality_aware_global_model.pt",
+        "noniid_fedavg_global_model.pt", "noniid_quality_aware_global_model.pt",
+    ]
+    r.data["savedModels"] = [
+        {"file": f, "available": store.exists(f),
+         "sizeBytes": store.path(f).stat().st_size if store.exists(f) else None}
+        for f in model_files
+    ]
+    r.data["architecture"] = "MLP (PyTorch)"
+    if central:
+        r.data["featureCount"] = central.get("feature_count")
+        r.data["classCount"] = central.get("class_count")
+    r.unavailable["layers"] = "Layer sizes are not recorded in metric artifacts; requires loading the .pt file."
+    r.missing("trainingStatus", "Training status is not tracked; all runs are completed offline.")
+    r.missing("rocAuc", "ROC-AUC was not saved.")
+    r.missing("validationLoss", "Per-round validation loss was not saved for federated runs.")
+
+    if qa:
+        r.data.update({
+            "globalModel": "Quality-aware (initial experiment)",
+            "accuracy": qa.get("accuracy"),
+            "precision": qa.get("precision_weighted"),
+            "recall": qa.get("recall_weighted"),
+            "f1": qa.get("weighted_f1"),
+            "macroF1": qa.get("macro_f1"),
+        })
+    if report:
+        r.data["classificationReport"] = [
+            {"label": row[""], "precision": row["precision"], "recall": row["recall"],
+             "f1": row["f1-score"], "support": int(row["support"])}
+            for row in report
+        ]
+    r.data["convergenceMethod"] = "FedAvg (initial experiment)"
+    r.data["convergence"] = [
+        {"round": row["round"], "trainingLoss": row["mean_local_loss"], "validationLoss": None}
+        for row in rounds or []
+    ]
+    rows = []
+    if central:
+        rows.append({"method": "Centralised MLP", "accuracy": central.get("test_accuracy"),
+                     "f1": central.get("test_weighted_f1"), "macroF1": None})
+    for row in comparison or []:
+        rows.append({"method": row["method"], "accuracy": row["accuracy"],
+                     "f1": row["weighted_f1"], "macroF1": row["macro_f1"], "round": row["round"]})
+    r.data["comparison"] = rows
+    return r.build()
+
+
+@app.get("/api/dataset")
+def dataset():
+    r = Response()
+    central = r.load(store.read_json, "centralised_mlp_metrics.json")
+    dist = r.load(store.read_csv, "non_iid_client_distribution.csv")
+    report = r.load(store.read_csv, "quality_aware_classification_report.csv")
+
+    r.missing("name", "Dataset name is not recorded in the artifacts.")
+    r.missing("csvSources", "Source CSV list is not recorded in the artifacts.")
+    if central:
+        r.data["featureCount"] = central.get("feature_count")
+        r.data["numClasses"] = central.get("class_count")
+        r.data["centralisedSampleSize"] = central.get("sample_size")
+        r.data["randomSeed"] = central.get("random_seed")
+    if dist:
+        totals = {}
+        for row in dist:
+            for label, count in class_columns(row).items():
+                totals[label] = totals.get(label, 0) + count
+        partition_total = sum(row["Total Samples"] for row in dist)
+        attack_counts = {k: v for k, v in totals.items() if k != "BENIGN"}
+        present = {k: v for k, v in attack_counts.items() if v > 0}
+        r.data.update({
+            "classDistributionSource": "Sum of non-IID client partitions",
+            "partitionRecords": partition_total,
+            "benignRecords": totals.get("BENIGN", 0),
+            "attackRecords": partition_total - totals.get("BENIGN", 0),
+            "mostFrequentAttack": max(present, key=present.get) if present else None,
+            "leastFrequentAttack": min(present, key=present.get) if present else None,
+            "classDistribution": [{"label": k, "count": v} for k, v in totals.items()],
+        })
+    if report:
+        r.data["testClassSupport"] = [
+            {"label": row[""], "count": int(row["support"])} for row in report
+        ]
+    return r.build()
+
+
+@app.get("/api/experiments")
+def experiments():
+    r = Response()
+    central = r.load(store.read_json, "centralised_mlp_metrics.json")
+    qa = r.load(store.read_json, "quality_aware_metrics.json")
+    initial = r.load(store.read_csv, "initial_method_comparison.csv")
+    noniid_test = r.load(store.read_csv, "noniid_test_comparison.csv")
+    noniid_rounds = r.load(store.read_csv, "noniid_method_comparison.csv")
+    per_class = r.load(store.read_csv, "noniid_per_class_comparison.csv")
+    repeat = r.load(store.read_csv, "noniid_repeatability_results.csv")
+    summary = r.load(store.read_two_level_summary, "noniid_repeatability_summary.csv")
+    paired = r.load(store.read_csv, "noniid_paired_macro_f1.csv")
+
+    results = []
+    if central:
+        results.append({
+            "method": "Centralised MLP", "setting": "centralised",
+            "accuracy": central.get("test_accuracy"),
+            "precision": central.get("test_weighted_precision"),
+            "recall": central.get("test_weighted_recall"),
+            "f1": central.get("test_weighted_f1"), "macroF1": None,
+            "communicationRounds": None,
+        })
+    for row in initial or []:
+        is_qa = row["method"] == "Quality-aware"
+        results.append({
+            "method": row["method"], "setting": INITIAL,
+            "accuracy": row["accuracy"],
+            "precision": qa.get("precision_weighted") if is_qa and qa else None,
+            "recall": qa.get("recall_weighted") if is_qa and qa else None,
+            "f1": row["weighted_f1"], "macroF1": row["macro_f1"],
+            "communicationRounds": row["round"],
+        })
+    for row in noniid_test or []:
+        results.append({
+            "method": row["Method"], "setting": NON_IID,
+            "accuracy": row["Accuracy"], "precision": None, "recall": None,
+            "macroPrecision": row["Macro Precision"],
+            "f1": row["Weighted F1"], "macroF1": row["Macro F1"],
+            "communicationRounds": None,
+        })
+    r.data["metricNotes"] = {
+        "precision/recall/f1": "Weighted averages unless prefixed 'macro'.",
+    }
+    r.data["results"] = results
+    r.unavailable["rocAuc"] = "ROC-AUC was not saved."
+    r.unavailable["trainingTime"] = "Training time was not saved."
+    r.unavailable["centralised.macroF1"] = "Not in centralised_mlp_metrics.json."
+
+    r.data["nonIid"] = {
+        "rounds": noniid_rounds or [],
+        "perClass": per_class or [],
+        "repeatability": {
+            "runs": repeat or [],
+            "summary": summary or {},
+            "pairedMacroF1": paired or [],
+        },
+    }
+    return r.build()

@@ -1,0 +1,13 @@
+{
+    "model": "Centralised MLP",
+    "test_accuracy": 0.9725140791796251,
+    "test_weighted_precision": 0.9748357488847149,
+    "test_weighted_recall": 0.9725140791796251,
+    "test_weighted_f1": 0.9689655145461218,
+    "final_train_loss": 0.08985521029634332,
+    "best_validation_loss": 0.08565052598714828,
+    "sample_size": 79310,
+    "feature_count": 70,
+    "class_count": 15,
+    "random_seed": 42
+}

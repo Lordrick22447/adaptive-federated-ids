@@ -1,0 +1,6 @@
+Client,Total Samples,BENIGN,Bot,DDoS,DoS GoldenEye,DoS Hulk,DoS Slowhttptest,DoS slowloris,FTP-Patator,Heartbleed,Infiltration,PortScan,SSH-Patator,Web Attack - Brute Force,Web Attack - Sql Injection,Web Attack - XSS
+Client 1,16010,4,491,180,3792,6088,1879,1808,26,0,1,698,990,10,6,37
+Client 2,12680,768,443,1651,1345,330,1008,57,2704,2,15,1603,2349,396,7,2
+Client 3,7392,3182,421,130,1126,214,11,1066,57,0,8,820,17,273,1,66
+Client 4,8008,2934,4,337,350,104,940,533,529,2,0,1405,465,375,0,30
+Client 5,11427,112,10,4702,387,264,11,593,2239,4,1,2474,307,1,1,321
