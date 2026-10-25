@@ -157,3 +157,45 @@ def test_corrupt_model_returns_503(tmp_path, monkeypatch):
     res = client.post("/api/predict", json={"features": features})
     assert res.status_code == 503
     assert "Failed to load model" in res.json()["detail"]
+
+
+@pytest.mark.parametrize("body", [
+    {"features": {}, "model": "noniid_quality_aware", "sample_index": 9},
+    {"model": "noniid_quality_aware", "sample_index": 9},
+])
+def test_sample_index_alone_predicts_from_stored_row(body):
+    # Regression: an empty/omitted `features` with a sample_index used to return 422.
+    res = client.post("/api/predict", json=body)
+    assert res.status_code == 200, res.text
+    result = res.json()
+    s = sample(9)
+    expected = inference.predict(s["features"], "noniid_quality_aware")
+    assert result["prediction"] == expected["prediction"]
+    assert result["confidence"] == expected["confidence"]
+    assert result["actual_label"] == s["label"]
+    assert result["sample_index"] == 9
+    assert result["model"]["key"] == "noniid_quality_aware"
+
+
+def test_sample_index_respects_model_selection():
+    body = client.post("/api/predict", json={"sample_index": 9, "model": "centralised"}).json()
+    assert body["model"]["file"] == "centralised_mlp.pt"
+
+
+def test_sample_index_with_invalid_explicit_features_still_validated():
+    res = client.post("/api/predict", json={"features": {"Not A Feature": 1.0}, "sample_index": 9})
+    assert res.status_code == 422
+
+
+def test_no_features_and_no_sample_is_422():
+    res = client.post("/api/predict", json={"model": "noniid_quality_aware"})
+    assert res.status_code == 422
+    assert "sample_index" in res.json()["detail"]["errors"][0]
+
+
+def test_empty_features_without_sample_is_422():
+    assert client.post("/api/predict", json={"features": {}}).status_code == 422
+
+
+def test_predict_sample_out_of_range_is_404():
+    assert client.post("/api/predict", json={"sample_index": 999}).status_code == 404

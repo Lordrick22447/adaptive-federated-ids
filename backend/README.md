@@ -20,7 +20,7 @@ If none of an endpoint's artifacts are found, it returns HTTP 503.
 | `GET /api/experiments` | Centralised, initial and non-IID comparisons; per-class, repeatability and paired macro-F1 CSVs |
 | `GET /api/models` | Saved `.pt` checkpoints that can be used for inference |
 | `GET /api/samples`, `GET /api/samples/{index}` | Rows of `demo_test_samples.csv`: the 70 features in the scaler's `feature_names_in_` order, plus the dataset label |
-| `POST /api/predict` | Body `{"features": {name: number, ...70}, "model"?: "noniid_quality_aware", "sample_index"?: int}`. Returns the prediction, softmax confidence, top-3 classes, model provenance (file, SHA-256, architecture) and `actual_label`. `actual_label` is set only when the features exactly match the stored sample. Errors: 422 invalid features, 400 unknown model, 503 artifacts unavailable. |
+| `POST /api/predict` | Body `{"features"?: {name: number, ...70}, "model"?: "noniid_quality_aware", "sample_index"?: int}`. `features` can be omitted (or `{}`) when `sample_index` is given; the stored row is then used. Returns the prediction, softmax confidence, top-3 classes, model provenance (file, SHA-256, architecture) and `actual_label`. `actual_label` is set only when the features exactly match the stored sample. Errors: 422 invalid features, 400 unknown model, 503 artifacts unavailable. |
 
 ## Windows setup (PowerShell, from the project root)
 ```powershell

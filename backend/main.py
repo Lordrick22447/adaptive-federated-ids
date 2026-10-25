@@ -367,7 +367,8 @@ def experiments():
 
 
 class PredictRequest(BaseModel):
-    features: Any
+    # Optional when sample_index is given: omitted or {} means "use the stored sample row".
+    features: Any = None
     model: str = inference.DEFAULT_MODEL
     sample_index: Optional[int] = None
 
@@ -422,23 +423,34 @@ def sample(index: int):
 def predict(req: PredictRequest):
     if req.model not in inference.MODELS:
         raise HTTPException(status_code=400, detail=f"Unknown model '{req.model}'. Options: {list(inference.MODELS)}")
-    try:
-        result = inference.predict(req.features, req.model)
-    except inference.InvalidInput as exc:
-        raise HTTPException(status_code=422, detail={"message": "Invalid features", "errors": exc.errors}) from exc
-    except inference.InferenceUnavailable as exc:
-        raise HTTPException(status_code=503, detail=f"Inference unavailable: {exc}") from exc
 
-    # The known label is reported separately and only when the submitted features are
-    # exactly the stored sample row (edited values have no ground truth).
-    result["actual_label"] = None
-    result["sample_index"] = req.sample_index
+    stored = label = None
     if req.sample_index is not None:
         rows = _samples()
         if not 0 <= req.sample_index < len(rows):
             raise HTTPException(status_code=404, detail=f"Sample index out of range: {req.sample_index}")
         stored, label = rows[req.sample_index]
-        if all(float(req.features[n]) == v for n, v in stored.items()):
+
+    use_stored = stored is not None and req.features in (None, {})
+    features = stored if use_stored else req.features
+    if features is None:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "Invalid features", "errors": ["Provide 'features' or 'sample_index'."]},
+        )
+    try:
+        result = inference.predict(features, req.model)
+    except inference.InvalidInput as exc:
+        raise HTTPException(status_code=422, detail={"message": "Invalid features", "errors": exc.errors}) from exc
+    except inference.InferenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"Inference unavailable: {exc}") from exc
+
+    # The known label is reported separately and only when the predicted features are
+    # exactly the stored sample row (edited values have no ground truth).
+    result["actual_label"] = None
+    result["sample_index"] = req.sample_index
+    if stored is not None:
+        if all(float(features[n]) == v for n, v in stored.items()):
             result["actual_label"] = label
             result["sample_note"] = inference.SAMPLES_NOTE
         else:
