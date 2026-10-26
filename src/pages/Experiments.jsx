@@ -1,6 +1,6 @@
-import { getExperimentResults } from '../services/api';
+import { getExperimentResults, getFlowerRuns } from '../services/api';
 import { useApi } from '../hooks/useApi';
-import { Card, LoadingSpinner, ErrorMessage, PageHeader } from '../components/ui';
+import { Card, LoadingSpinner, ErrorMessage, PageHeader, DemoBadge } from '../components/ui';
 import { ExperimentComparisonChart } from '../components/charts/ExperimentBarChart';
 import { pct, text } from '../utils/format';
 
@@ -23,6 +23,69 @@ const meanStd = (s) =>
   typeof s?.mean === 'number' && typeof s?.std === 'number'
     ? `${pct(s.mean, 2)} ± ${(s.std * 100).toFixed(2)}`
     : 'Unavailable';
+
+const STRATEGY_LABELS = { fedavg: 'FedAvg', quality_aware: 'Quality-aware' };
+
+// Loaded separately so a missing f1/runs folder never breaks the rest of the page.
+function FlowerRunsCard() {
+  const { data, loading, error } = useApi(getFlowerRuns);
+
+  return (
+    <Card
+      title="Flower Simulation Runs"
+      subtitle="FedAvg vs. quality-aware aggregation — final-round server evaluation from f1/runs"
+      className="mt-8"
+    >
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <DemoBadge label="Preliminary smoke tests" />
+        <span className="text-xs text-gray-400">
+          {data?.note ?? 'Smoke tests verify the pipeline; they are not research conclusions.'}
+        </span>
+      </div>
+
+      {loading && <LoadingSpinner message="Loading Flower runs..." />}
+      {error && <p className="text-sm text-accent-red">{error}</p>}
+      {data && data.runs.length === 0 && <p className="text-sm text-gray-500">No completed Flower runs found.</p>}
+      {data && data.runs.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-surface-border text-left text-xs text-gray-500">
+                <th className="pb-3 pr-4 font-medium">Run</th>
+                <th className="pb-3 pr-4 font-medium">Strategy</th>
+                <th className="pb-3 pr-4 font-medium">Rounds</th>
+                <th className="pb-3 pr-4 font-medium">Train rows / client</th>
+                <th className="pb-3 pr-4 font-medium">Test rows</th>
+                <th className="pb-3 pr-4 font-medium">Accuracy</th>
+                <th className="pb-3 pr-4 font-medium">Macro F1</th>
+                <th className="pb-3 pr-4 font-medium">Weighted F1</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.runs.map((run) => (
+                <tr key={run.id} className="border-b border-surface-border/50">
+                  <td className="py-3 pr-4 font-mono text-xs text-gray-400">
+                    {run.id}
+                    {run.preliminary && <span className="ml-2 text-accent-amber">(smoke test)</span>}
+                  </td>
+                  <td className="py-3 pr-4 font-medium text-white">{STRATEGY_LABELS[run.strategy] ?? text(run.strategy)}</td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">{text(run.config.rounds)}</td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">
+                    {run.config['max-train-rows'] === 0 ? 'all' : text(run.config['max-train-rows'])}
+                  </td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">{text(run.final.testRows)}</td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">{pct(run.final.accuracy)}</td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">{pct(run.final.macroF1)}</td>
+                  <td className="py-3 pr-4 font-mono text-gray-300">{pct(run.final.weightedF1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export default function Experiments() {
   const { data, loading, error, refetch } = useApi(getExperimentResults);
@@ -104,6 +167,8 @@ export default function Experiments() {
           </div>
         </Card>
       )}
+
+      <FlowerRunsCard />
     </div>
   );
 }

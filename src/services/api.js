@@ -150,6 +150,13 @@ export async function getExperimentResults() {
   });
 }
 
+/** GET /api/flower-runs — saved Flower simulation runs from f1/runs (read-only) */
+export async function getFlowerRuns() {
+  if (!USE_MOCK) return fetchJson('/flower-runs');
+  await delay();
+  return mockEnvelope({ count: 0, runs: [], note: 'No Flower runs in mock mode.' });
+}
+
 const MOCK_INFERENCE_ERROR = 'Inference is unavailable in mock mode. No result is fabricated.';
 
 /** GET /api/models — saved model checkpoints available for inference */

@@ -5,6 +5,10 @@ returned as null and listed under "unavailable" with the reason. No training and
 live federation. POST /api/predict runs the saved MLP (see inference.py).
 """
 
+import csv
+import json
+import os
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException
@@ -456,3 +460,71 @@ def predict(req: PredictRequest):
         else:
             result["sample_note"] = "Features differ from the stored sample, so no actual label applies."
     return result
+
+
+# --- Flower simulation runs (read-only) -------------------------------------------------
+
+FLOWER_RUNS_DIR = Path(
+    os.environ.get("FLOWER_RUNS_DIR", Path(__file__).resolve().parent.parent / "f1" / "runs")
+)
+RUN_CONFIG_KEYS = ("strategy", "rounds", "num-clients", "max-train-rows", "max-eval-rows",
+                   "max-test-rows", "local-epochs", "lr", "batch-size", "seed")
+CLIENT_KEYS = ("client-id", "num-examples", "val-macro-f1", "fedavg-weight", "quality-weight",
+               "quality-score-fallback")
+
+
+def _read_run_csv(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return [{k: store._num(v) for k, v in row.items()} for row in csv.DictReader(f)]
+
+
+def _read_run(run_dir):
+    """One run folder written by f1/run_fedavg.py, or None if it is incomplete or unreadable."""
+    try:
+        status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
+        config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        test_rows = _read_run_csv(run_dir / "test_metrics.csv")
+    except (OSError, ValueError):
+        return None
+    if not status.get("completed") or not test_rows:
+        return None
+    final = max(test_rows, key=lambda r: r.get("round") or 0)
+    clients_path = run_dir / "client_train_metrics.csv"
+    clients = _read_run_csv(clients_path) if clients_path.is_file() else []
+    last_round = max((c.get("round") or 0 for c in clients), default=None)
+    # Smoke test = a single round, or any per-client/test row limit (0 means "all rows").
+    limits = [config.get(k) for k in ("max-train-rows", "max-eval-rows", "max-test-rows")]
+    preliminary = (config.get("rounds") or 0) <= 1 or any(v not in (0, None) for v in limits)
+    return {
+        "id": run_dir.name,
+        "strategy": config.get("strategy"),
+        "preliminary": preliminary,
+        "config": {k: config.get(k) for k in RUN_CONFIG_KEYS},
+        "final": {
+            "round": final.get("round"),
+            "testRows": final.get("test-rows"),
+            "accuracy": final.get("accuracy"),
+            "macroF1": final.get("macro_f1"),
+            "weightedF1": final.get("weighted_f1"),
+            "loss": final.get("loss"),
+        },
+        "rounds": test_rows,
+        "clients": [
+            {k: c.get(k) for k in CLIENT_KEYS} for c in clients if c.get("round") == last_round
+        ],
+    }
+
+
+@app.get("/api/flower-runs")
+def flower_runs():
+    if not FLOWER_RUNS_DIR.is_dir():
+        raise HTTPException(status_code=503, detail=f"Flower runs directory not found: {FLOWER_RUNS_DIR.name}")
+    runs = [r for d in sorted(FLOWER_RUNS_DIR.iterdir()) if d.is_dir() and (r := _read_run(d))]
+    return {
+        "source": "f1/runs",
+        "flower": "simulation runs (Flower 1.42, f1/)",
+        "note": "Runs flagged preliminary are smoke tests (one round or small per-client subsets). "
+                "They verify the pipeline and are not research conclusions.",
+        "count": len(runs),
+        "runs": runs,
+    }
