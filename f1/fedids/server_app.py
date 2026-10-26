@@ -1,4 +1,4 @@
-"""Flower ServerApp: standard FedAvg (weighted by each client's real training-sample count)."""
+"""Flower ServerApp: FedAvg (sample-count weights) or quality-aware aggregation (see strategy.py)."""
 
 import csv
 import json
@@ -9,9 +9,13 @@ from flwr.serverapp import Grid, ServerApp
 from flwr.serverapp.strategy import FedAvg
 from flwr.serverapp.strategy.strategy_utils import aggregate_metricrecords
 
+from fedids import strategy as quality
 from fedids.task import MLP, evaluate, load_split
 
 CLIENT_CONFIG_KEYS = ("max-train-rows", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed")
+STRATEGIES = {"fedavg": FedAvg, "quality_aware": quality.QualityAwareFedAvg}
+# Per-client bookkeeping keys that should not be averaged into round-level metrics.
+PER_CLIENT_KEYS = ("client-id", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
 
 
 def _write_csv(path, rows):
@@ -40,7 +44,8 @@ def build_server_app(cfg, out_dir):
             m["fedavg-weight"] = m[weighting_key] / total
             client_rows.append(m)
         agg = aggregate_metricrecords(records, weighting_key)
-        agg.pop("client-id", None)
+        for key in PER_CLIENT_KEYS:
+            agg.pop(key, None)
         return agg
 
     def evaluate_aggr(records, weighting_key):
@@ -61,7 +66,7 @@ def build_server_app(cfg, out_dir):
     def main(grid: Grid, context: Context):
         torch.manual_seed(cfg["seed"])
         initial = ArrayRecord(MLP().state_dict())
-        strategy = FedAvg(
+        strategy = STRATEGIES[cfg["strategy"]](
             fraction_train=1.0,
             fraction_evaluate=1.0,
             min_train_nodes=cfg["num-clients"],

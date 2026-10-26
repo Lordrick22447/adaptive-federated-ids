@@ -1,7 +1,8 @@
-"""Run a Flower FedAvg simulation with five non-IID clients.
+"""Run a Flower simulation with five non-IID clients (FedAvg or quality-aware aggregation).
 
-Example (one-round smoke test, small subsets):
+Examples (one-round smoke tests, small subsets):
     .venv\\Scripts\\python run_fedavg.py --rounds 1 --max-train-rows 2000 --max-eval-rows 1000 --max-test-rows 5000
+    .venv\\Scripts\\python run_fedavg.py --strategy quality_aware --rounds 1 --max-train-rows 2000 --max-eval-rows 1000 --max-test-rows 5000
 """
 
 import argparse
@@ -13,13 +14,15 @@ from pathlib import Path
 from flwr.simulation import run_simulation
 
 from fedids.client_app import app as client_app
-from fedids.server_app import build_server_app
+from fedids.server_app import STRATEGIES, build_server_app
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--strategy", choices=sorted(STRATEGIES), default="fedavg",
+                   help="fedavg: n_k weights; quality_aware: n_k * max(val macro-F1, 0.05)")
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--num-clients", type=int, default=5)
     p.add_argument("--max-train-rows", type=int, default=2000, help="rows per client for local training (0 = all)")
@@ -36,9 +39,8 @@ def parse_args():
 def main():
     args = parse_args()
     cfg = {k.replace("_", "-"): v for k, v in vars(args).items()}
-    cfg["strategy"] = "fedavg"
 
-    out_dir = RUNS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}_fedavg"
+    out_dir = RUNS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['strategy']}"
     out_dir.mkdir(parents=True, exist_ok=False)  # never reuse/overwrite a run folder
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     print(f"Run output: {out_dir}")
