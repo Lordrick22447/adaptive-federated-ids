@@ -26,6 +26,9 @@ def parse_args():
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--num-clients", type=int, default=5)
     p.add_argument("--max-train-rows", type=int, default=2000, help="rows per client for local training (0 = all)")
+    p.add_argument("--train-fraction", type=float, default=0.0,
+                   help="fraction (0, 1] of each client's training partition; keeps client sizes "
+                        "proportional and overrides --max-train-rows (0 = off)")
     p.add_argument("--max-eval-rows", type=int, default=1000, help="rows per client for local validation (0 = all)")
     p.add_argument("--max-test-rows", type=int, default=5000, help="rows of test.csv for server evaluation (0 = all)")
     p.add_argument("--local-epochs", type=int, default=1)
@@ -38,7 +41,13 @@ def parse_args():
 
 def main():
     args = parse_args()
+    if not 0 <= args.train_fraction <= 1:
+        sys.exit("--train-fraction must be between 0 and 1")
     cfg = {k.replace("_", "-"): v for k, v in vars(args).items()}
+    if cfg["train-fraction"] > 0:
+        cfg["max-train-rows"] = None  # not used: each client takes train-fraction of its partition
+    cfg["f1-labels"] = "classes present in each evaluation set's true labels"
+    cfg["client-seed"] = "SeedSequence(seed, client-id, server-round)"
 
     out_dir = RUNS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['strategy']}"
     out_dir.mkdir(parents=True, exist_ok=False)  # never reuse/overwrite a run folder

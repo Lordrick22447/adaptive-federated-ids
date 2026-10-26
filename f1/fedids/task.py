@@ -1,5 +1,7 @@
 """Model, data loading and local train/evaluate helpers shared by the client and server apps."""
 
+import json
+import math
 from pathlib import Path
 
 import joblib
@@ -65,6 +67,35 @@ def count_rows(name):
         return sum(1 for _ in f) - 1
 
 
+def partition_train_rows(cid):
+    """Full training-partition size of client `cid` (1-based).
+
+    Read from data/partition_metadata.json when available, otherwise counted from the CSV.
+    """
+    meta_path = DATA_DIR / "partition_metadata.json"
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        for c in meta.get("client_summary", []):
+            if int(c.get("client", -1)) == cid and c.get("train_rows"):
+                return int(c["train_rows"])
+    return count_rows(f"client_{cid}_train")
+
+
+def rows_for_fraction(total_rows, fraction):
+    """Rows to use when every client takes the same fraction of its own partition.
+
+    Keeps the clients' relative sizes (and therefore FedAvg's n_k weighting) intact.
+    """
+    if not 0 < fraction <= 1:
+        raise ValueError(f"train fraction must be in (0, 1], got {fraction}")
+    return max(1, math.ceil(total_rows * fraction))
+
+
+def round_seed(base_seed, cid, server_round):
+    """Distinct, reproducible local-training seed per (run seed, client, round)."""
+    return int(np.random.SeedSequence([int(base_seed), int(cid), int(server_round)]).generate_state(1)[0])
+
+
 def train(model, x, y, epochs, lr, batch_size, seed):
     torch.manual_seed(seed)
     loader = DataLoader(TensorDataset(x, y), batch_size=batch_size, shuffle=True)
@@ -85,14 +116,23 @@ def train(model, x, y, epochs, lr, batch_size, seed):
 
 @torch.no_grad()
 def evaluate(model, x, y):
+    """Loss, accuracy, macro-F1 and weighted-F1 on (x, y).
+
+    F1 scores are averaged over a fixed label set: the classes present in `y` (the true
+    labels of this evaluation set). Without `labels=`, sklearn would use the union of true
+    and predicted classes, so two models scored on identical rows could be averaged over
+    different class sets.
+    """
     model.eval()
     logits = model(x)
     loss = nn.functional.cross_entropy(logits, y).item()
     pred = logits.argmax(dim=1).numpy()
     true = y.numpy()
+    labels = np.unique(true)
     return {
         "loss": loss,
         "accuracy": float((pred == true).mean()),
-        "macro_f1": float(f1_score(true, pred, average="macro", zero_division=0)),
-        "weighted_f1": float(f1_score(true, pred, average="weighted", zero_division=0)),
+        "macro_f1": float(f1_score(true, pred, labels=labels, average="macro", zero_division=0)),
+        "weighted_f1": float(f1_score(true, pred, labels=labels, average="weighted", zero_division=0)),
+        "f1_label_count": int(len(labels)),
     }

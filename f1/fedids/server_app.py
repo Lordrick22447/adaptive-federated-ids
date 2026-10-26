@@ -12,10 +12,10 @@ from flwr.serverapp.strategy.strategy_utils import aggregate_metricrecords
 from fedids import strategy as quality
 from fedids.task import MLP, evaluate, load_split
 
-CLIENT_CONFIG_KEYS = ("max-train-rows", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed")
+CLIENT_CONFIG_KEYS = ("max-train-rows", "train-fraction", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed")
 STRATEGIES = {"fedavg": FedAvg, "quality_aware": quality.QualityAwareFedAvg}
 # Per-client bookkeeping keys that should not be averaged into round-level metrics.
-PER_CLIENT_KEYS = ("client-id", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
+PER_CLIENT_KEYS = ("client-id", "partition-train-rows", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
 
 
 def _write_csv(path, rows):
@@ -75,7 +75,8 @@ def build_server_app(cfg, out_dir):
             train_metrics_aggr_fn=train_metrics_aggr,
             evaluate_metrics_aggr_fn=evaluate_aggr,
         )
-        client_cfg = ConfigRecord({k: cfg[k] for k in CLIENT_CONFIG_KEYS})
+        # ConfigRecord cannot hold None; a null row cap (unused when train-fraction is set) is sent as 0.
+        client_cfg = ConfigRecord({k: (0 if cfg[k] is None else cfg[k]) for k in CLIENT_CONFIG_KEYS})
         result = strategy.start(
             grid=grid,
             initial_arrays=initial,

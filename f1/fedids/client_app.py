@@ -3,7 +3,7 @@
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
-from fedids.task import MLP, evaluate, load_split, train
+from fedids.task import MLP, evaluate, load_split, partition_train_rows, round_seed, rows_for_fraction, train
 
 app = ClientApp()
 
@@ -20,13 +20,19 @@ def train_fn(msg: Message, context: Context):
     model = MLP()
     model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
 
-    x, y = load_split(f"client_{cid}_train", int(cfg["max-train-rows"]))
+    partition_rows = partition_train_rows(cid)
+    fraction = float(cfg["train-fraction"])
+    # A train fraction keeps client sizes proportional; otherwise use the fixed row cap (0 = all).
+    max_rows = rows_for_fraction(partition_rows, fraction) if fraction > 0 else int(cfg["max-train-rows"])
+    x, y = load_split(f"client_{cid}_train", max_rows)
+    # FedAvg injects "server-round", so each round gets a fresh but reproducible shuffle.
+    server_round = int(cfg["server-round"])
     train_loss = train(
         model, x, y,
         epochs=int(cfg["local-epochs"]),
         lr=float(cfg["lr"]),
         batch_size=int(cfg["batch-size"]),
-        seed=int(cfg["seed"]) + cid,
+        seed=round_seed(cfg["seed"], cid, server_round),
     )
 
     xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]))
@@ -35,6 +41,7 @@ def train_fn(msg: Message, context: Context):
     metrics = MetricRecord({
         "num-examples": len(y),  # rows actually used for local training
         "client-id": cid,
+        "partition-train-rows": partition_rows,
         "train-loss": train_loss,
         "val-loss": val["loss"],
         "val-macro-f1": val["macro_f1"],
