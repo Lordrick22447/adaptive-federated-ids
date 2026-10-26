@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import artifact_store as store
+import flower_live
 import inference
 
 app = FastAPI(title="Adaptive Quality-Aware FL IDS — Artifact API", version="0.1.0")
@@ -534,3 +535,32 @@ def flower_runs():
         "count": len(runs),
         "runs": runs,
     }
+
+
+# --- Live Flower simulation (separate process, one at a time) -----------------------------
+
+class LiveStartRequest(BaseModel):
+    strategy: str
+
+
+def _live(call, *args):
+    try:
+        return call(*args)
+    except flower_live.LiveRunError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@app.post("/api/flower-live/start", status_code=202)
+def flower_live_start(req: LiveStartRequest):
+    return _live(flower_live.start, req.strategy)
+
+
+@app.get("/api/flower-live")
+def flower_live_latest():
+    return {"settings": flower_live.SETTINGS, "strategies": list(flower_live.STRATEGIES),
+            "run": _live(flower_live.status)}
+
+
+@app.get("/api/flower-live/{run_id}")
+def flower_live_status(run_id: str):
+    return _live(flower_live.status, run_id)

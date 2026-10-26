@@ -36,6 +36,8 @@ def parse_args():
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--cpus-per-client", type=float, default=1.0)
+    p.add_argument("--runs-dir", type=Path, default=RUNS_DIR,
+                   help="parent folder for the run's output folder (default: f1/runs)")
     return p.parse_args()
 
 
@@ -43,13 +45,15 @@ def main():
     args = parse_args()
     if not 0 <= args.train_fraction <= 1:
         sys.exit("--train-fraction must be between 0 and 1")
+    runs_dir = args.runs_dir
+    del args.runs_dir  # not a training setting
     cfg = {k.replace("_", "-"): v for k, v in vars(args).items()}
     if cfg["train-fraction"] > 0:
         cfg["max-train-rows"] = None  # not used: each client takes train-fraction of its partition
     cfg["f1-labels"] = "classes present in each evaluation set's true labels"
     cfg["client-seed"] = "SeedSequence(seed, client-id, server-round)"
 
-    out_dir = RUNS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['strategy']}"
+    out_dir = runs_dir / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['strategy']}"
     out_dir.mkdir(parents=True, exist_ok=False)  # never reuse/overwrite a run folder
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     print(f"Run output: {out_dir}")

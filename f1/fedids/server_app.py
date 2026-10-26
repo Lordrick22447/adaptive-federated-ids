@@ -60,6 +60,9 @@ def build_server_app(cfg, out_dir):
         model.load_state_dict(arrays.to_torch_state_dict())
         metrics = evaluate(model, test_x, test_y)
         round_rows.append({"round": server_round, "test-rows": len(test_y), **metrics})
+        # Rewritten each round so progress can be read while the run is still going;
+        # the final contents are the same as writing it once at the end.
+        _write_csv(out_dir / "test_metrics.csv", round_rows)
         return MetricRecord(metrics)
 
     @app.main()

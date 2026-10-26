@@ -31,7 +31,7 @@ async function fetchJson(path, options = {}) {
     } catch {
       // non-JSON error body
     }
-    if (response.status === 503) {
+    if (response.status === 503 && !detail) {
       throw new Error('Required artifacts are unavailable on the backend (HTTP 503).');
     }
     throw new Error(`API error: ${response.status} ${detail || response.statusText}`);
@@ -155,6 +155,26 @@ export async function getFlowerRuns() {
   if (!USE_MOCK) return fetchJson('/flower-runs');
   await delay();
   return mockEnvelope({ count: 0, runs: [], note: 'No Flower runs in mock mode.' });
+}
+
+const MOCK_LIVE_ERROR = 'Live Flower simulation is unavailable in mock mode.';
+
+/** GET /api/flower-live — fixed settings and the most recent live run (or null) */
+export async function getLiveSimulation() {
+  if (USE_MOCK) throw new Error(MOCK_LIVE_ERROR);
+  return fetchJson('/flower-live');
+}
+
+/** POST /api/flower-live/start — launch a short real Flower simulation */
+export async function startLiveSimulation(strategy) {
+  if (USE_MOCK) throw new Error(MOCK_LIVE_ERROR);
+  return fetchJson('/flower-live/start', { method: 'POST', body: JSON.stringify({ strategy }) });
+}
+
+/** GET /api/flower-live/:runId — process state, completed rounds and real per-round metrics */
+export async function getLiveSimulationRun(runId) {
+  if (USE_MOCK) throw new Error(MOCK_LIVE_ERROR);
+  return fetchJson(`/flower-live/${encodeURIComponent(runId)}`);
 }
 
 const MOCK_INFERENCE_ERROR = 'Inference is unavailable in mock mode. No result is fabricated.';

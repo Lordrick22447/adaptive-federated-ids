@@ -1,4 +1,7 @@
-import { getExperimentResults, getFlowerRuns } from '../services/api';
+import { useEffect, useState } from 'react';
+import {
+  getExperimentResults, getFlowerRuns, getLiveSimulation, getLiveSimulationRun, startLiveSimulation,
+} from '../services/api';
 import { useApi } from '../hooks/useApi';
 import { Card, LoadingSpinner, ErrorMessage, PageHeader, DemoBadge } from '../components/ui';
 import { ExperimentComparisonChart } from '../components/charts/ExperimentBarChart';
@@ -76,6 +79,156 @@ function RunsTable({ runs }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+const POLL_MS = 2000;
+const STATE_STYLES = { running: 'text-accent-amber', completed: 'text-accent-green', failed: 'text-accent-red' };
+
+// Starts a short real Flower simulation on the backend and polls its actual status.
+function LiveSimulationCard() {
+  const [info, setInfo] = useState(null); // { settings, strategies }
+  const [run, setRun] = useState(null);
+  const [strategy, setStrategy] = useState('fedavg');
+  const [error, setError] = useState(null);
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    getLiveSimulation()
+      .then((d) => { setInfo(d); setRun(d.run); })
+      .catch((e) => setError(e.message));
+  }, []);
+
+  useEffect(() => {
+    if (run?.state !== 'running') return undefined;
+    const timer = setInterval(() => {
+      getLiveSimulationRun(run.runId).then(setRun).catch((e) => setError(e.message));
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [run?.runId, run?.state]);
+
+  const handleStart = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      setRun(await startLiveSimulation(strategy));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const running = run?.state === 'running';
+  const s = info?.settings;
+
+  return (
+    <Card
+      title="Live Flower Simulation"
+      subtitle="Runs a short real simulation now: 5 clients train locally, the server aggregates and evaluates each round"
+      className="mt-8"
+    >
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="mb-1.5 block text-xs text-gray-500">Strategy</label>
+          <select
+            value={strategy}
+            onChange={(e) => setStrategy(e.target.value)}
+            disabled={running || starting || !info}
+            className="rounded border border-surface-border bg-surface-raised px-3 py-2 text-sm text-white outline-none focus:border-accent/50"
+          >
+            {(info?.strategies ?? ['fedavg', 'quality_aware']).map((k) => (
+              <option key={k} value={k}>{STRATEGY_LABELS[k] ?? k}</option>
+            ))}
+          </select>
+        </div>
+        <button
+          onClick={handleStart}
+          disabled={running || starting || !info}
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-muted disabled:opacity-50"
+        >
+          {starting ? 'Starting...' : running ? 'Simulation running...' : 'Start Simulation'}
+        </button>
+        {s && (
+          <span className="text-xs text-gray-500">
+            Fixed demo settings: {s.rounds} rounds, {(s['train-fraction'] * 100).toFixed(0)}% of each client&apos;s
+            partition, {s['max-test-rows'].toLocaleString()} test rows, seed {s.seed}. Short demo run, not a research result.
+          </span>
+        )}
+      </div>
+
+      {error && <p className="mb-4 break-words text-sm text-accent-red">{error}</p>}
+
+      {run && (
+        <div className="space-y-4">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-gray-500">Status</dt>
+              <dd className={`font-medium capitalize ${STATE_STYLES[run.state] ?? 'text-gray-300'}`}>{run.state}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Strategy</dt>
+              <dd className="text-gray-300">{STRATEGY_LABELS[run.strategy] ?? run.strategy}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Rounds evaluated</dt>
+              <dd className="font-mono text-gray-300">
+                {run.completedRounds} / {run.totalRounds}
+                {running && run.currentRound != null && <span className="ml-2 text-xs text-gray-500">(training round {run.currentRound})</span>}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Elapsed</dt>
+              <dd className="font-mono text-gray-300">{run.elapsedSeconds}s</dd>
+            </div>
+          </dl>
+
+          {running && run.rounds.length === 0 && (
+            <p className="text-xs text-gray-500">Starting Ray and the five clients; metrics appear after each round is evaluated.</p>
+          )}
+
+          {run.rounds.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-surface-border text-left text-xs text-gray-500">
+                    <th className="pb-3 pr-4 font-medium">Round</th>
+                    <th className="pb-3 pr-4 font-medium">Test rows</th>
+                    <th className="pb-3 pr-4 font-medium">Loss</th>
+                    <th className="pb-3 pr-4 font-medium">Accuracy</th>
+                    <th className="pb-3 pr-4 font-medium">Macro F1</th>
+                    <th className="pb-3 pr-4 font-medium">Weighted F1</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.rounds.map((r) => (
+                    <tr key={r.round} className="border-b border-surface-border/50">
+                      <td className="py-2 pr-4 font-mono text-gray-300">{r.round === 0 ? '0 (initial model)' : r.round}</td>
+                      <td className="py-2 pr-4 font-mono text-gray-300">{text(r.testRows)}</td>
+                      <td className="py-2 pr-4 font-mono text-gray-300">{r.loss.toFixed(4)}</td>
+                      <td className="py-2 pr-4 font-mono text-gray-300">{pct(r.accuracy)}</td>
+                      <td className="py-2 pr-4 font-mono text-gray-300">{pct(r.macroF1)}</td>
+                      <td className="py-2 pr-4 font-mono text-gray-300">{pct(r.weightedF1)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {run.state === 'failed' && run.error && (
+            <div className="rounded border border-accent-red/30 bg-accent-red/10 p-3 text-xs">
+              <p className="text-accent-red">{run.error.message}</p>
+              {run.error.logTail && <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-gray-400">{run.error.logTail}</pre>}
+            </div>
+          )}
+
+          {run.state === 'completed' && run.runFolder && (
+            <p className="text-xs text-gray-500">Saved to f1/{run.runFolder.replace(/\\/g, '/')}</p>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -206,6 +359,7 @@ export default function Experiments() {
         </Card>
       )}
 
+      <LiveSimulationCard />
       <FlowerRunsCard />
     </div>
   );
