@@ -11,12 +11,14 @@ import main  # noqa: E402
 client = TestClient(main.app)
 
 
-def make_run(root, name, strategy, accuracy, macro_f1, completed=True, rounds=1, max_train_rows=2000):
+def make_run(root, name, strategy, accuracy, macro_f1, completed=True, rounds=1, max_train_rows=2000,
+             train_fraction=0.0, max_eval_rows=1000, max_test_rows=5000):
     d = root / name
     d.mkdir()
     (d / "config.json").write_text(json.dumps({
         "strategy": strategy, "rounds": rounds, "num-clients": 5, "max-train-rows": max_train_rows,
-        "max-eval-rows": 1000, "max-test-rows": 5000, "local-epochs": 1, "seed": 42,
+        "train-fraction": train_fraction, "max-eval-rows": max_eval_rows, "max-test-rows": max_test_rows,
+        "local-epochs": 1, "seed": 42,
     }))
     (d / "status.json").write_text(json.dumps({"completed": completed, "rounds": rounds}))
     (d / "test_metrics.csv").write_text(
@@ -44,7 +46,7 @@ def test_returns_real_final_round_values(tmp_path, monkeypatch):
     assert by_strategy["quality_aware"]["final"]["macroF1"] == 0.1773
     assert by_strategy["fedavg"]["final"]["round"] == 1
     assert len(by_strategy["fedavg"]["clients"]) == 2
-    assert "not research conclusions" in body["note"]
+    assert "research conclusion" in body["note"]
 
 
 def test_smoke_runs_are_flagged_preliminary(tmp_path, monkeypatch):
@@ -80,3 +82,23 @@ def test_endpoint_is_read_only(tmp_path, monkeypatch):
     client.get("/api/flower-runs")
     assert {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*")} == before
     assert client.post("/api/flower-runs").status_code == 405
+
+
+def test_run_kind_separates_smoke_subset_and_full(tmp_path, monkeypatch):
+    make_run(tmp_path, "smoke_fedavg", "fedavg", 0.85, 0.17)
+    # Controlled run as used in f1: 10 rounds, 5% train fraction (max-train-rows null), 50k test rows.
+    make_run(tmp_path, "controlled_fedavg", "fedavg", 0.96, 0.56, rounds=10, max_train_rows=None,
+             train_fraction=0.05, max_test_rows=50000)
+    make_run(tmp_path, "fraction_only_fedavg", "fedavg", 0.96, 0.56, rounds=10, max_train_rows=None,
+             train_fraction=0.05, max_eval_rows=0, max_test_rows=0)
+    make_run(tmp_path, "full_fedavg", "fedavg", 0.97, 0.6, rounds=10, max_train_rows=0,
+             max_eval_rows=0, max_test_rows=0)
+    monkeypatch.setattr(main, "FLOWER_RUNS_DIR", tmp_path)
+    runs = {r["id"]: r for r in client.get("/api/flower-runs").json()["runs"]}
+    assert runs["smoke_fedavg"]["kind"] == "smoke"
+    assert runs["controlled_fedavg"]["kind"] == "subset"
+    assert runs["controlled_fedavg"]["config"]["train-fraction"] == 0.05
+    assert runs["fraction_only_fedavg"]["kind"] == "subset"  # a train fraction < 1 is still a subset
+    assert runs["full_fedavg"]["kind"] == "full"
+    assert runs["full_fedavg"]["preliminary"] is False
+    assert all(runs[k]["preliminary"] for k in ("smoke_fedavg", "controlled_fedavg", "fraction_only_fedavg"))

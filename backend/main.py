@@ -467,7 +467,7 @@ def predict(req: PredictRequest):
 FLOWER_RUNS_DIR = Path(
     os.environ.get("FLOWER_RUNS_DIR", Path(__file__).resolve().parent.parent / "f1" / "runs")
 )
-RUN_CONFIG_KEYS = ("strategy", "rounds", "num-clients", "max-train-rows", "max-eval-rows",
+RUN_CONFIG_KEYS = ("strategy", "rounds", "num-clients", "max-train-rows", "train-fraction", "max-eval-rows",
                    "max-test-rows", "local-epochs", "lr", "batch-size", "seed")
 CLIENT_KEYS = ("client-id", "num-examples", "val-macro-f1", "fedavg-weight", "quality-weight",
                "quality-score-fallback")
@@ -494,11 +494,16 @@ def _read_run(run_dir):
     last_round = max((c.get("round") or 0 for c in clients), default=None)
     # Smoke test = a single round, or any per-client/test row limit (0 means "all rows").
     limits = [config.get(k) for k in ("max-train-rows", "max-eval-rows", "max-test-rows")]
-    preliminary = (config.get("rounds") or 0) <= 1 or any(v not in (0, None) for v in limits)
+    fraction = config.get("train-fraction") or 0
+    subset = any(v not in (0, None) for v in limits) or 0 < fraction < 1
+    # smoke: a single-round pipeline check; subset: multi-round run on row subsets; full: all rows.
+    kind = "smoke" if (config.get("rounds") or 0) <= 1 else ("subset" if subset else "full")
+    preliminary = kind != "full"
     return {
         "id": run_dir.name,
         "strategy": config.get("strategy"),
         "preliminary": preliminary,
+        "kind": kind,
         "config": {k: config.get(k) for k in RUN_CONFIG_KEYS},
         "final": {
             "round": final.get("round"),
@@ -523,8 +528,9 @@ def flower_runs():
     return {
         "source": "f1/runs",
         "flower": "simulation runs (Flower 1.42, f1/)",
-        "note": "Runs flagged preliminary are smoke tests (one round or small per-client subsets). "
-                "They verify the pipeline and are not research conclusions.",
+        "note": "Smoke tests are single-round pipeline checks. Subset runs are multi-round controlled "
+                "runs on per-client and test-row subsets (CPU scale). Neither is a full-dataset result "
+                "or a research conclusion.",
         "count": len(runs),
         "runs": runs,
     }
