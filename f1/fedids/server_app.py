@@ -10,7 +10,7 @@ from flwr.serverapp.strategy import FedAvg
 from flwr.serverapp.strategy.strategy_utils import aggregate_metricrecords
 
 from fedids import strategy as quality
-from fedids.task import MLP, evaluate, load_split
+from fedids.task import MLP, evaluate, load_split, per_class_metrics
 
 CLIENT_CONFIG_KEYS = ("max-train-rows", "train-fraction", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed")
 STRATEGIES = {"fedavg": FedAvg, "quality_aware": quality.QualityAwareFedAvg}
@@ -86,7 +86,15 @@ def build_server_app(cfg, out_dir):
             evaluate_fn=central_evaluate,
         )
 
-        torch.save(result.arrays.to_torch_state_dict(), out_dir / "global_model.pt")
+        final_state = result.arrays.to_torch_state_dict()
+        torch.save(final_state, out_dir / "global_model.pt")
+        # Per-class breakdown of the final global model on the same test rows as test_metrics.csv.
+        final_model = MLP()
+        final_model.load_state_dict(final_state)
+        _write_csv(
+            out_dir / "test_per_class_final.csv",
+            [{"round": cfg["rounds"], **row} for row in per_class_metrics(final_model, test_x, test_y)],
+        )
         _write_csv(out_dir / "client_train_metrics.csv", client_rows)
         _write_csv(out_dir / "test_metrics.csv", round_rows)
         client_eval = [

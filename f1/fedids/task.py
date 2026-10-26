@@ -8,7 +8,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.metrics import f1_score
+from sklearn.metrics import f1_score, precision_recall_fscore_support
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -136,3 +136,33 @@ def evaluate(model, x, y):
         "weighted_f1": float(f1_score(true, pred, labels=labels, average="weighted", zero_division=0)),
         "f1_label_count": int(len(labels)),
     }
+
+
+@torch.no_grad()
+def per_class_metrics(model, x, y):
+    """Precision, recall, F1 and support for every encoder class on (x, y).
+
+    `in_macro_average` marks the classes present in `y`, i.e. the label set that
+    `evaluate()` averages macro-F1 over; absent classes have support 0 and score 0.
+    """
+    _, encoder, _ = preprocessing()
+    model.eval()
+    pred = model(x).argmax(dim=1).numpy()
+    true = y.numpy()
+    labels = np.arange(len(encoder.classes_))
+    precision, recall, f1, support = precision_recall_fscore_support(
+        true, pred, labels=labels, zero_division=0
+    )
+    predicted = np.bincount(pred, minlength=len(labels))
+    return [
+        {
+            "label": str(encoder.classes_[i]),
+            "support": int(support[i]),
+            "predicted": int(predicted[i]),
+            "precision": float(precision[i]),
+            "recall": float(recall[i]),
+            "f1": float(f1[i]),
+            "in_macro_average": int(support[i] > 0),
+        }
+        for i in labels
+    ]
