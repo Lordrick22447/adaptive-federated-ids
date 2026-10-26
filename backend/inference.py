@@ -5,9 +5,12 @@ Feature order is taken from the scaler's `feature_names_in_`; it is never guesse
 
 import csv
 import hashlib
+import json
 import math
+import os
 import warnings
 from functools import lru_cache
+from pathlib import Path
 
 import artifact_store as store
 
@@ -27,6 +30,18 @@ MODELS = {
     "centralised": ("centralised_mlp.pt", "Centralised MLP", "centralised"),
 }
 DEFAULT_MODEL = "noniid_quality_aware"
+
+# Final global model of the newest completed live Flower run (f1/runs/live), read-only.
+# Kept out of MODELS: it only exists after a live run has finished on this machine.
+LIVE_MODEL_KEY = "live_latest"
+LIVE_RUNS_DIR = Path(
+    os.environ.get("FLOWER_LIVE_DIR", Path(__file__).resolve().parent.parent / "f1" / "runs" / "live")
+)
+LIVE_MODEL_NOTE = (
+    "Final global model of a short live Flower demo run (few rounds on small data subsets). "
+    "Expect weaker predictions than the saved artifact models; not a research model."
+)
+STRATEGY_LABELS = {"fedavg": "FedAvg", "quality_aware": "Quality-aware"}
 
 
 class InferenceUnavailable(Exception):
@@ -63,13 +78,70 @@ def load_preprocessing():
     return scaler, encoder, [str(n) for n in names]
 
 
-@lru_cache(maxsize=len(MODELS))
-def load_model(key):
-    if key not in MODELS:
+def latest_live_run():
+    """Newest folder in LIVE_RUNS_DIR whose status.json reports completion and that has a model."""
+    if not LIVE_RUNS_DIR.is_dir():
+        return None
+    # Run folders are named <YYYYmmdd-HHMMSS>_<strategy>, so name order is time order.
+    for run_dir in sorted((d for d in LIVE_RUNS_DIR.iterdir() if d.is_dir()), reverse=True):
+        try:
+            status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
+            config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if status.get("completed") and (run_dir / "global_model.pt").is_file():
+            return {"dir": run_dir, "config": config}
+    return None
+
+
+def model_keys():
+    return [*MODELS, LIVE_MODEL_KEY]
+
+
+def resolve_model(key):
+    """Where a model key's weights come from, plus the provenance to report with predictions."""
+    if key in MODELS:
+        filename, method, setting = MODELS[key]
+        return {"path": None, "file": filename, "method": method, "setting": setting, "run": None}
+    if key != LIVE_MODEL_KEY:
         raise KeyError(key)
-    filename = MODELS[key][0]
-    if not store.exists(filename):
-        raise InferenceUnavailable(f"Artifact not found: {filename}")
+    run = latest_live_run()
+    if run is None:
+        raise InferenceUnavailable(f"No completed live Flower run with a saved model in {LIVE_RUNS_DIR.name}/.")
+    cfg = run["config"]
+    folder = f"f1/runs/live/{run['dir'].name}"
+    return {
+        "path": str(run["dir"] / "global_model.pt"),
+        "file": f"{folder}/global_model.pt",
+        "method": f"Latest live run: {STRATEGY_LABELS.get(cfg.get('strategy'), cfg.get('strategy'))}",
+        "setting": "live",
+        "run": {
+            "folder": folder,
+            "strategy": cfg.get("strategy"),
+            "rounds": cfg.get("rounds"),
+            "train-fraction": cfg.get("train-fraction"),
+            "max-test-rows": cfg.get("max-test-rows"),
+            "seed": cfg.get("seed"),
+            "note": LIVE_MODEL_NOTE,
+        },
+    }
+
+
+@lru_cache(maxsize=16)
+def load_model(key, path=None):
+    """Load a model by key; `path` (live runs) makes the cache follow the actual file loaded."""
+    if path is None:
+        if key not in MODELS:
+            raise KeyError(key)
+        filename = MODELS[key][0]
+        if not store.exists(filename):
+            raise InferenceUnavailable(f"Artifact not found: {filename}")
+        model_path = store.path(filename)
+    else:
+        model_path = Path(path)
+        filename = model_path.name
+        if not model_path.is_file():
+            raise InferenceUnavailable(f"Model file not found: {model_path}")
     try:
         import torch
         from torch import nn
@@ -88,7 +160,7 @@ def load_model(key):
             return self.network(x)
 
     try:
-        state = torch.load(store.path(filename), map_location="cpu", weights_only=True)
+        state = torch.load(model_path, map_location="cpu", weights_only=True)
         n_hidden, n_in = state["network.0.weight"].shape
         n_out = state["network.2.weight"].shape[0]
         model = MLP(n_in, n_hidden, n_out)
@@ -100,7 +172,7 @@ def load_model(key):
         raise InferenceUnavailable(f"Model expects {n_in} features but scaler has {len(names)}.")
     if n_out != len(encoder.classes_):
         raise InferenceUnavailable(f"Model has {n_out} outputs but encoder has {len(encoder.classes_)} classes.")
-    return model, {"inputs": n_in, "hidden": n_hidden, "outputs": n_out}, _sha256(store.path(filename))
+    return model, {"inputs": n_in, "hidden": n_hidden, "outputs": n_out}, _sha256(model_path)
 
 
 def validate(features, names):
@@ -131,7 +203,8 @@ def predict(features, model_key=DEFAULT_MODEL, top_k=3):
     import torch
 
     scaler, encoder, names = load_preprocessing()
-    model, shape, digest = load_model(model_key)
+    source = resolve_model(model_key)
+    model, shape, digest = load_model(model_key, source["path"])
     row = validate(features, names)
 
     with warnings.catch_warnings():
@@ -142,17 +215,17 @@ def predict(features, model_key=DEFAULT_MODEL, top_k=3):
         probs = torch.softmax(model(torch.tensor(scaled, dtype=torch.float32)), dim=1)[0]
 
     order = torch.argsort(probs, descending=True)[:top_k].tolist()
-    filename, method, setting = MODELS[model_key]
     return {
         "prediction": str(encoder.classes_[order[0]]),
         "confidence": float(probs[order[0]]),
         "top_predictions": [{"label": str(encoder.classes_[i]), "probability": float(probs[i])} for i in order],
         "model": {
             "key": model_key,
-            "method": method,
-            "setting": setting,
-            "file": filename,
+            "method": source["method"],
+            "setting": source["setting"],
+            "file": source["file"],
             "sha256": digest,
+            "run": source["run"],
             "architecture": f"MLP {shape['inputs']}-{shape['hidden']}-{shape['outputs']} (ReLU)",
             "scaler": SCALER_FILE,
             "label_encoder": ENCODER_FILE,

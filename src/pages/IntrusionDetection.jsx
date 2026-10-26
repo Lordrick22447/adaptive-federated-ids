@@ -266,6 +266,11 @@ export default function IntrusionDetection() {
                     {result.model.sha256.slice(0, 16)}…
                   </dd>
                 </div>
+                {result.model.run && (
+                  <p className="rounded border border-accent-amber/30 bg-accent-amber/5 p-2 text-xs text-gray-400">
+                    {result.model.run.folder} ({text(result.model.run.rounds)} rounds). {result.model.run.note}
+                  </p>
+                )}
               </dl>
             ) : (
               <p className="text-sm text-gray-500">Shown after a prediction. Inference uses saved weights; nothing is retrained.</p>

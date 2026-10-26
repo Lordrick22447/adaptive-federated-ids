@@ -387,13 +387,24 @@ def _samples():
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+def _live_model_entry():
+    try:
+        src = inference.resolve_model(inference.LIVE_MODEL_KEY)
+    except inference.InferenceUnavailable:
+        return {"key": inference.LIVE_MODEL_KEY, "file": None, "method": "Latest live run",
+                "setting": "live", "available": False, "run": None}
+    return {"key": inference.LIVE_MODEL_KEY, "file": src["file"], "method": src["method"],
+            "setting": src["setting"], "available": True, "run": src["run"]}
+
+
 @app.get("/api/models")
 def models():
     return {
         "default": inference.DEFAULT_MODEL,
         "models": [
-            {"key": k, "file": f, "method": m, "setting": s, "available": store.exists(f)}
-            for k, (f, m, s) in inference.MODELS.items()
+            *({"key": k, "file": f, "method": m, "setting": s, "available": store.exists(f)}
+              for k, (f, m, s) in inference.MODELS.items()),
+            _live_model_entry(),
         ],
     }
 
@@ -426,8 +437,8 @@ def sample(index: int):
 
 @app.post("/api/predict")
 def predict(req: PredictRequest):
-    if req.model not in inference.MODELS:
-        raise HTTPException(status_code=400, detail=f"Unknown model '{req.model}'. Options: {list(inference.MODELS)}")
+    if req.model not in inference.model_keys():
+        raise HTTPException(status_code=400, detail=f"Unknown model '{req.model}'. Options: {inference.model_keys()}")
 
     stored = label = None
     if req.sample_index is not None:
