@@ -42,7 +42,7 @@ async function fetchJson(path, options = {}) {
 const mockEnvelope = (data) => ({
   status: 'mock',
   mock: true,
-  flower: 'not integrated',
+  flower: 'Integrated (simulation)',
   sources: ['src/data/mockData.js'],
   unavailable: {},
   ...data,

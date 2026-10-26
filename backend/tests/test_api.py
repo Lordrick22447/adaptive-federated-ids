@@ -21,7 +21,7 @@ def test_endpoints_return_artifact_backed_data():
         body = res.json()
         assert body["status"] in ("ok", "partial"), url
         assert body["sources"], url
-        assert body["flower"] == "not integrated"
+        assert body["flower"] == "Integrated (simulation)"
 
 
 def test_client_count_comes_from_distribution_csv():

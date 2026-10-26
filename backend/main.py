@@ -61,7 +61,7 @@ class Response:
         return {
             "status": "partial" if self.unavailable else "ok",
             "mode": "offline-artifacts",
-            "flower": "not integrated",
+            "flower": "Integrated (simulation)",
             **self.data,
             "sources": sorted(self.sources),
             "unavailable": self.unavailable,
@@ -132,7 +132,7 @@ def health():
         "status": "ok" if files else "unavailable",
         "artifactsDir": str(store.ARTIFACTS_DIR),
         "artifacts": files,
-        "flower": "not integrated",
+        "flower": "Integrated (simulation)",
         "predict": "implemented (saved MLP, no retraining)",
     }
 

@@ -40,7 +40,7 @@ export default function Overview() {
           <PerformanceLineChart data={stats.performanceOverRounds} />
         </Card>
 
-        <Card title="Federated Learning Pipeline" subtitle="Offline simulation; no live round (Flower not integrated)">
+        <Card title="Federated Learning Pipeline" subtitle="Saved offline results; no live round. Flower: Integrated (simulation)">
           <PipelineVisualization />
         </Card>
       </div>

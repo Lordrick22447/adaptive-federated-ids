@@ -1,6 +1,6 @@
 # Artifact API (FastAPI)
 
-This API serves the saved ML results from `../artifacts/` to the React dashboard, read-only. It does not train anything or run a live federation. Flower is **not integrated**. `POST /api/predict` runs real inference with the saved PyTorch MLP, scaler and label encoder. Nothing is retrained.
+This API serves the saved ML results from `../artifacts/` to the React dashboard, read-only. It does not train anything or run a live federation. Flower: **Integrated (simulation)**. Flower simulations run separately in `f1/`; their saved results are served read-only by `GET /api/flower-runs`. `POST /api/predict` runs real inference with the saved PyTorch MLP, scaler and label encoder. Nothing is retrained.
 
 Each response includes:
 - `status`: `ok`, `partial` or `unavailable`

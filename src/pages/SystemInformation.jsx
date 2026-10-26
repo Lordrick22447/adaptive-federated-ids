@@ -60,7 +60,12 @@ export default function SystemInformation() {
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Flower</dt>
-                <dd className="text-accent-amber">Not integrated</dd>
+                <dd
+                  className="cursor-help text-gray-300"
+                  title="Flower simulations run separately; saved experiment results are displayed through the backend API."
+                >
+                  Integrated (simulation)
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Visualization</dt>
@@ -120,7 +125,7 @@ export default function SystemInformation() {
           <div className="rounded border border-surface-border bg-surface-raised p-4">
             <p className="font-medium text-white">Federated Layer</p>
             <p className="mt-2 text-xs leading-relaxed text-gray-400">
-              Five simulated clients trained with FedAvg and quality-aware aggregation in the ML prototype. Flower integration is not yet complete.
+              Five simulated clients trained with FedAvg and quality-aware aggregation. Flower: Integrated (simulation). Flower simulations run separately; saved results are served through the backend API.
             </p>
           </div>
           <div className="rounded border border-surface-border bg-surface-raised p-4">
