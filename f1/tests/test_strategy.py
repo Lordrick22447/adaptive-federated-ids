@@ -94,3 +94,60 @@ def test_aggregate_quality_equal_scores_matches_fedavg():
     ).to_numpy_ndarrays()[0]
     arrays, _ = aggregate_quality(contents)
     assert np.allclose(arrays.to_numpy_ndarrays()[0], fedavg)
+
+
+# --- deterministic reply order ---------------------------------------------------------------
+
+class _FakeReply:
+    """Minimal stand-in for a Flower reply Message (has_error/has_content/content/metadata)."""
+
+    def __init__(self, node_id, client_id=None, error=False, value=0.0, n=100):
+        self.metadata = type("Meta", (), {"src_node_id": node_id})()
+        self._error = error
+        self.content = None if error else _reply(value, n, 0.5)
+        if not error and client_id is not None:
+            next(iter(self.content.metric_records.values()))["client-id"] = client_id
+
+    def has_error(self):
+        return self._error
+
+    def has_content(self):
+        return self.content is not None
+
+
+def test_reply_order_sorts_by_client_id_then_errors_last():
+    from fedids.strategy import reply_order
+    replies = [_FakeReply(900, 3), _FakeReply(100, None, error=True), _FakeReply(500, 1), _FakeReply(700, 2)]
+    ordered = sorted(replies, key=reply_order)
+    assert [r.metadata.src_node_id for r in ordered] == [500, 700, 900, 100]
+
+
+def test_ordered_fedavg_and_quality_aware_aggregate_in_client_order(monkeypatch):
+    from flwr.serverapp.strategy import FedAvg
+    from fedids.strategy import OrderedFedAvg, QualityAwareFedAvg
+    seen = {}
+    monkeypatch.setattr(FedAvg, "aggregate_train",
+                        lambda self, rnd, replies: seen.setdefault("fedavg", [r.metadata.src_node_id for r in replies]))
+    monkeypatch.setattr(FedAvg, "_check_and_log_replies",
+                        lambda self, replies, is_train, validate=True: (seen.setdefault("qa", [r.metadata.src_node_id for r in replies]) and [], []))
+    shuffled = [_FakeReply(3, 3), _FakeReply(1, 1), _FakeReply(2, 2)]
+    OrderedFedAvg().aggregate_train(1, shuffled)
+    QualityAwareFedAvg().aggregate_train(1, list(reversed(shuffled)))
+    assert seen["fedavg"] == [1, 2, 3] and seen["qa"] == [1, 2, 3]
+
+
+def test_aggregation_is_bit_identical_for_any_arrival_order():
+    import itertools
+    from fedids.strategy import reply_order
+    rng = np.random.default_rng(0)
+    replies = []
+    for cid in range(1, 6):
+        r = _FakeReply(cid * 10, cid, n=int(rng.integers(100, 1000)))
+        r.content = RecordDict({"arrays": ArrayRecord(numpy_ndarrays=[rng.normal(size=(64, 64)).astype(np.float32)]),
+                                "metrics": next(iter(r.content.metric_records.values()))})
+        replies.append(r)
+    results = set()
+    for perm in itertools.islice(itertools.permutations(replies), 24):
+        contents = [m.content for m in sorted(perm, key=reply_order)]
+        results.add(aggregate_arrayrecords(contents, "num-examples").to_numpy_ndarrays()[0].tobytes())
+    assert len(results) == 1

@@ -77,11 +77,35 @@ def aggregate_quality(contents, weighting_key="num-examples"):
     return aggregate_arrayrecords(contents, RAW_KEY), qw
 
 
-class QualityAwareFedAvg(FedAvg):
+def reply_order(msg):
+    """Sort key: successful replies by the client's own client-id, then failed ones by node id.
+
+    Flower hands replies over in arrival order, which varies between Ray runs. Floating-point
+    addition is not associative, so summing client updates in a varying order changes the last
+    bits of the aggregate and lets otherwise identical runs drift apart. A fixed order removes that.
+    """
+    if not msg.has_error() and msg.has_content():
+        for record in msg.content.metric_records.values():
+            if "client-id" in record:
+                return (0, int(record["client-id"]), int(msg.metadata.src_node_id))
+    return (1, 0, int(msg.metadata.src_node_id))
+
+
+class OrderedFedAvg(FedAvg):
+    """Flower's FedAvg, aggregating client replies in a fixed (client-id) order."""
+
+    def aggregate_train(self, server_round: int, replies):
+        return super().aggregate_train(server_round, sorted(replies, key=reply_order))
+
+    def aggregate_evaluate(self, server_round: int, replies):
+        return super().aggregate_evaluate(server_round, sorted(replies, key=reply_order))
+
+
+class QualityAwareFedAvg(OrderedFedAvg):
     """FedAvg with parameter weights n_k * max(val-macro-f1_k, 0.05). Metrics still use n_k."""
 
     def aggregate_train(self, server_round: int, replies) -> tuple[ArrayRecord | None, MetricRecord | None]:
-        valid_replies, _ = self._check_and_log_replies(replies, is_train=True)
+        valid_replies, _ = self._check_and_log_replies(sorted(replies, key=reply_order), is_train=True)
         if not valid_replies:
             return None, None
         contents = [msg.content for msg in valid_replies]
