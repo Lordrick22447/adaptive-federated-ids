@@ -1,0 +1,19 @@
+{
+  "test_rows": 50000,
+  "rare_support_threshold": 1000,
+  "rare_classes": {
+    "Bot": 33,
+    "DoS GoldenEye": 187,
+    "DoS Slowhttptest": 93,
+    "DoS slowloris": 102,
+    "FTP-Patator": 156,
+    "SSH-Patator": 100,
+    "Web Attack - Brute Force": 24,
+    "Web Attack - XSS": 14
+  },
+  "absent_from_test_subset": [
+    "Heartbleed",
+    "Infiltration",
+    "Web Attack - Sql Injection"
+  ]
+}
