@@ -6,16 +6,20 @@ import json
 import torch
 from flwr.app import ArrayRecord, ConfigRecord, Context, MetricRecord
 from flwr.serverapp import Grid, ServerApp
-from flwr.serverapp.strategy import FedAvg
 from flwr.serverapp.strategy.strategy_utils import aggregate_metricrecords
 
 from fedids import strategy as quality
-from fedids.task import MLP, evaluate, load_split, per_class_metrics
+from fedids.task import MLP, evaluate, load_split, per_class_metrics, preprocessing
 
-CLIENT_CONFIG_KEYS = ("max-train-rows", "train-fraction", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed")
-STRATEGIES = {"fedavg": FedAvg, "quality_aware": quality.QualityAwareFedAvg}
+CLIENT_CONFIG_KEYS = ("max-train-rows", "train-fraction", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed",
+                      "data-dir", "balancing", "smote-target", "class-weight-cap")
+# Defaults for settings older configs may not have.
+CLIENT_CONFIG_DEFAULTS = {"data-dir": "", "balancing": "none", "smote-target": 1000, "class-weight-cap": 10.0}
+SMOTE_LOG_KEYS = ("smote-oversampled", "smote-skipped")
+# Both aggregate client replies in client-id order, so a seed reproduces bit-for-bit.
+STRATEGIES = {"fedavg": quality.OrderedFedAvg, "quality_aware": quality.QualityAwareFedAvg}
 # Per-client bookkeeping keys that should not be averaged into round-level metrics.
-PER_CLIENT_KEYS = ("client-id", "partition-train-rows", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
+PER_CLIENT_KEYS = ("client-id", "partition-train-rows", "synthetic-rows", *SMOTE_LOG_KEYS, "smote-k-min", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
 
 
 def _write_csv(path, rows):
@@ -26,6 +30,11 @@ def _write_csv(path, rows):
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def _decode_classes(mask):
+    _, encoder, _ = preprocessing()
+    return [str(c) for i, c in enumerate(encoder.classes_) if mask >> i & 1]
 
 
 def build_server_app(cfg, out_dir):
@@ -42,6 +51,9 @@ def build_server_app(cfg, out_dir):
             m = dict(next(iter(r.metric_records.values())))
             m["round"] = current["round"]
             m["fedavg-weight"] = m[weighting_key] / total
+            for key in SMOTE_LOG_KEYS:  # bitmask -> readable class names for the CSV log
+                if key in m:
+                    m[f"{key}-classes"] = ";".join(_decode_classes(int(m[key])))
             client_rows.append(m)
         agg = aggregate_metricrecords(records, weighting_key)
         for key in PER_CLIENT_KEYS:
@@ -53,7 +65,7 @@ def build_server_app(cfg, out_dir):
         agg.pop("client-id", None)
         return agg
 
-    test_x, test_y = load_split("test", cfg["max-test-rows"])
+    test_x, test_y = load_split("test", cfg["max-test-rows"], cfg.get("data-dir") or None)
 
     def central_evaluate(server_round, arrays):
         model = MLP()
@@ -79,7 +91,9 @@ def build_server_app(cfg, out_dir):
             evaluate_metrics_aggr_fn=evaluate_aggr,
         )
         # ConfigRecord cannot hold None; a null row cap (unused when train-fraction is set) is sent as 0.
-        client_cfg = ConfigRecord({k: (0 if cfg[k] is None else cfg[k]) for k in CLIENT_CONFIG_KEYS})
+        values = {k: cfg.get(k, CLIENT_CONFIG_DEFAULTS.get(k)) for k in CLIENT_CONFIG_KEYS}
+        client_cfg = ConfigRecord({k: (0 if v is None else int(v) if isinstance(v, bool) else v)
+                                   for k, v in values.items()})
         result = strategy.start(
             grid=grid,
             initial_arrays=initial,

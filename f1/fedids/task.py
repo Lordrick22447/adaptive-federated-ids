@@ -41,14 +41,19 @@ def preprocessing():
     return _PREPROCESSING
 
 
-def load_split(name, max_rows=None):
-    """Load the first `max_rows` rows of data/<name>.csv as scaled tensors.
+def _data_dir(data_dir):
+    # None/"" -> the default f1/data (read at call time so tests can monkeypatch DATA_DIR).
+    return Path(data_dir) if data_dir else DATA_DIR
+
+
+def load_split(name, max_rows=None, data_dir=None):
+    """Load the first `max_rows` rows of <data_dir>/<name>.csv as scaled tensors.
 
     Feature order comes from the scaler's feature_names_in_. Rows in the exported
     partitions are shuffled, so the head is a mixed subset (not stratified).
     """
     scaler, encoder, names = preprocessing()
-    df = pd.read_csv(DATA_DIR / f"{name}.csv", nrows=max_rows or None)
+    df = pd.read_csv(_data_dir(data_dir) / f"{name}.csv", nrows=max_rows or None)
     missing = [n for n in names + ["Label"] if n not in df.columns]
     if missing:
         raise ValueError(f"{name}.csv is missing column(s): {missing[:5]}")
@@ -61,24 +66,24 @@ def load_split(name, max_rows=None):
     return torch.from_numpy(x), torch.from_numpy(y)
 
 
-def count_rows(name):
-    """Total data rows in data/<name>.csv (excluding header)."""
-    with open(DATA_DIR / f"{name}.csv", "rb") as f:
+def count_rows(name, data_dir=None):
+    """Total data rows in <data_dir>/<name>.csv (excluding header)."""
+    with open(_data_dir(data_dir) / f"{name}.csv", "rb") as f:
         return sum(1 for _ in f) - 1
 
 
-def partition_train_rows(cid):
+def partition_train_rows(cid, data_dir=None):
     """Full training-partition size of client `cid` (1-based).
 
-    Read from data/partition_metadata.json when available, otherwise counted from the CSV.
+    Read from <data_dir>/partition_metadata.json when available, otherwise counted from the CSV.
     """
-    meta_path = DATA_DIR / "partition_metadata.json"
+    meta_path = _data_dir(data_dir) / "partition_metadata.json"
     if meta_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         for c in meta.get("client_summary", []):
             if int(c.get("client", -1)) == cid and c.get("train_rows"):
                 return int(c["train_rows"])
-    return count_rows(f"client_{cid}_train")
+    return count_rows(f"client_{cid}_train", data_dir)
 
 
 def rows_for_fraction(total_rows, fraction):
@@ -96,11 +101,84 @@ def round_seed(base_seed, cid, server_round):
     return int(np.random.SeedSequence([int(base_seed), int(cid), int(server_round)]).generate_state(1)[0])
 
 
-def train(model, x, y, epochs, lr, batch_size, seed):
+BALANCING_OPTIONS = ("none", "class_weights", "smote", "smote+class_weights")
+
+
+def smote_resample(x, y, seed, target=1000, k_max=5):
+    """SMOTE on one client's local training rows only (never validation or test).
+
+    Per class present locally, with n = its local row count and goal = min(target, local majority):
+      * n >= goal      -> unchanged (already at or above the goal);
+      * 2 <= n < goal  -> oversampled to `goal` with k_neighbors = min(k_max, n - 1), so a tiny
+                          class gets a smaller k instead of an error, and does not lower k for others;
+      * n == 1         -> SKIPPED: SMOTE needs at least one neighbour of the same class.
+    Real rows are kept unchanged and first; synthetic rows are appended.
+    Returns (x, y, info) with info = {"synthetic": int, "oversampled": {class: k}, "skipped": [class]}.
+    """
+    labels, counts = np.unique(y.numpy(), return_counts=True)
+    goal = min(target, int(counts.max()))
+    info = {"synthetic": 0, "oversampled": {}, "skipped": []}
+    new_x, new_y = [], []
+    for cls, n in zip(labels.tolist(), counts.tolist()):
+        if n >= goal:
+            continue
+        if n < 2:
+            info["skipped"].append(int(cls))
+            continue
+        from imblearn.over_sampling import SMOTE
+
+        k = min(k_max, n - 1)
+        smote = SMOTE(sampling_strategy={int(cls): goal}, k_neighbors=k, random_state=seed + int(cls))
+        xr, yr = smote.fit_resample(x.numpy(), y.numpy())
+        new_x.append(xr[len(x):])  # fit_resample returns the real rows first, then this class's synthetic rows
+        new_y.append(yr[len(y):])
+        info["oversampled"][int(cls)] = k
+    if new_x:
+        x = torch.cat([x, torch.from_numpy(np.concatenate(new_x).astype(np.float32))])
+        y = torch.cat([y, torch.from_numpy(np.concatenate(new_y).astype(np.int64))])
+        info["synthetic"] = int(sum(len(a) for a in new_y))
+    return x, y, info
+
+
+def local_balance(x, y, option, seed, n_classes, smote_target=1000, weight_cap=10.0):
+    """Apply one balancing option to a client's local training rows.
+
+    Returns (x, y, class_weight or None, info). info["real_rows"] is always the number of real
+    rows passed in: that is what the client reports as num-examples, so synthetic rows never
+    change FedAvg or quality-aware aggregation weights.
+    """
+    if option not in BALANCING_OPTIONS:
+        raise ValueError(f"unknown balancing option {option!r}; choose from {BALANCING_OPTIONS}")
+    info = {"real_rows": int(len(y)), "synthetic": 0, "oversampled": {}, "skipped": []}
+    if option in ("smote", "smote+class_weights"):
+        x, y, smote_info = smote_resample(x, y, seed, target=smote_target)
+        info.update(smote_info)
+    weight = class_weights(y, n_classes, cap=weight_cap) if option in ("class_weights", "smote+class_weights") else None
+    return x, y, weight, info
+
+
+def class_bitmask(classes):
+    """Encode a set of class ids as one int (MetricRecord values must be numbers)."""
+    return int(sum(1 << int(c) for c in classes))
+
+
+def class_weights(y, n_classes, cap=10.0):
+    """'Balanced' cross-entropy weights n / (classes_present * n_c), capped, from the given labels.
+
+    Classes absent from `y` get weight 1 (they contribute no loss terms locally).
+    """
+    counts = np.bincount(y.numpy(), minlength=n_classes).astype(np.float64)
+    present = counts > 0
+    w = np.ones(n_classes)
+    w[present] = counts.sum() / (present.sum() * counts[present])
+    return torch.tensor(np.minimum(w, cap), dtype=torch.float32)
+
+
+def train(model, x, y, epochs, lr, batch_size, seed, class_weight=None):
     torch.manual_seed(seed)
     loader = DataLoader(TensorDataset(x, y), batch_size=batch_size, shuffle=True)
     optimiser = torch.optim.Adam(model.parameters(), lr=lr)
-    loss_fn = nn.CrossEntropyLoss()
+    loss_fn = nn.CrossEntropyLoss(weight=class_weight)
     model.train()
     total, seen = 0.0, 0
     for _ in range(epochs):

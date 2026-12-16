@@ -3,7 +3,10 @@
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
-from fedids.task import MLP, evaluate, load_split, partition_train_rows, round_seed, rows_for_fraction, train
+from fedids.task import (
+    MLP, class_bitmask, evaluate, load_split, local_balance, partition_train_rows, preprocessing,
+    round_seed, rows_for_fraction, train,
+)
 
 app = ClientApp()
 
@@ -20,26 +23,44 @@ def train_fn(msg: Message, context: Context):
     model = MLP()
     model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
 
-    partition_rows = partition_train_rows(cid)
+    data_dir = cfg.get("data-dir", "")
+    partition_rows = partition_train_rows(cid, data_dir)
     fraction = float(cfg["train-fraction"])
     # A train fraction keeps client sizes proportional; otherwise use the fixed row cap (0 = all).
     max_rows = rows_for_fraction(partition_rows, fraction) if fraction > 0 else int(cfg["max-train-rows"])
-    x, y = load_split(f"client_{cid}_train", max_rows)
+    x, y = load_split(f"client_{cid}_train", max_rows, data_dir)
     # FedAvg injects "server-round", so each round gets a fresh but reproducible shuffle.
     server_round = int(cfg["server-round"])
+    seed = round_seed(cfg["seed"], cid, server_round)
+
+    # Local balancing on this client's training rows only (validation/test stay real).
+    _, encoder, _ = preprocessing()
+    x, y, weight, bal = local_balance(
+        x, y, str(cfg.get("balancing", "none")), seed, len(encoder.classes_),
+        smote_target=int(cfg.get("smote-target", 1000)), weight_cap=float(cfg.get("class-weight-cap", 10.0)),
+    )
+
     train_loss = train(
         model, x, y,
         epochs=int(cfg["local-epochs"]),
         lr=float(cfg["lr"]),
         batch_size=int(cfg["batch-size"]),
-        seed=round_seed(cfg["seed"], cid, server_round),
+        seed=seed,
+        class_weight=weight,
     )
 
-    xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]))
+    xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]), data_dir)
     val = evaluate(model, xv, yv)
 
     metrics = MetricRecord({
-        "num-examples": len(y),  # rows actually used for local training
+        # Real training rows only: synthetic SMOTE rows must not change aggregation weights.
+        "num-examples": bal["real_rows"],
+        "synthetic-rows": bal["synthetic"],
+        # Which classes SMOTE oversampled / skipped (single local row) this round, as class bitmasks;
+        # the server decodes them to names in client_train_metrics.csv.
+        "smote-oversampled": class_bitmask(bal["oversampled"]),
+        "smote-skipped": class_bitmask(bal["skipped"]),
+        "smote-k-min": min(bal["oversampled"].values(), default=0),
         "client-id": cid,
         "partition-train-rows": partition_rows,
         "train-loss": train_loss,
@@ -57,7 +78,7 @@ def evaluate_fn(msg: Message, context: Context):
     cid = _client_id(context)
     model = MLP()
     model.load_state_dict(msg.content["arrays"].to_torch_state_dict())
-    xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]))
+    xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]), cfg.get("data-dir", ""))
     val = evaluate(model, xv, yv)
     metrics = MetricRecord({
         "num-examples": len(yv),

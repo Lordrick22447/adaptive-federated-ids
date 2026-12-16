@@ -2,3 +2,5 @@
 data/
 # Generated Flower run outputs stay local
 runs/
+# Generated partitions for the heterogeneity sweep (~700 MB each)
+partitions/
