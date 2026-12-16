@@ -14,6 +14,8 @@ Procedure, in order:
   4. Client validation: train_test_split(client rows, test_size=val_fraction, random_state=seed)
      (not stratified; size = ceil(val_fraction * client rows)).
   5. Scaler: StandardScaler fitted on the client TRAIN splits only (no validation or test rows).
+  6. Row order: every written file is shuffled (numpy default_rng([seed, 1])), so taking the first
+     n rows of a file (as run_fedavg.py --train-fraction does) is a representative sample.
 
 Outputs (raw, unscaled features, same column order as f1/data) go to a NEW folder:
   client_{i}_train.csv, client_{i}_val.csv, test.csv, standard_scaler.joblib,
@@ -107,8 +109,13 @@ def partition(labels, alpha, seed, clients, test_size, val_fraction):
         if len(rows) < 2:
             raise ValueError("a client received fewer than 2 rows; use a larger alpha or more data")
         tr, va = train_test_split(rows, test_size=val_fraction, random_state=seed)
-        splits.append((np.sort(tr), np.sort(va)))
-    return np.sort(test_idx), splits
+        splits.append((tr, va))
+    # Shuffle every output file's row order. The runner trains on the FIRST n rows of each file
+    # (e.g. 5%), which is only a fair sample if rows are not grouped by source file or class.
+    # Order only: the rows in each split (and every count) are unchanged.
+    shuffle = np.random.default_rng([seed, 1])
+    splits = [(shuffle.permutation(tr), shuffle.permutation(va)) for tr, va in splits]
+    return shuffle.permutation(test_idx), splits
 
 
 def class_counts(labels):

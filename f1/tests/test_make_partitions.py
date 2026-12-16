@@ -109,3 +109,31 @@ def test_refuses_existing_folder_and_f1_data(tmp_path):
     with pytest.raises(SystemExit):
         mp.main(["--source", str(src), "--out", str(mp.DATA_DIR / "anything")])
     assert not (mp.DATA_DIR / "anything").exists()
+
+
+def test_written_files_are_shuffled_so_first_rows_are_representative(tmp_path):
+    # Worst case for the old bug: a pool grouped by class, as when client files are concatenated.
+    rng = np.random.default_rng(0)
+    sizes = {"BENIGN": 6000, "DDoS": 3000, "PortScan": 1000}
+    labels = np.concatenate([[k] * n for k, n in sizes.items()])  # grouped, not shuffled
+    df = pd.DataFrame(rng.normal(size=(len(labels), len(NAMES))), columns=NAMES)
+    df["Label"] = labels
+    src = tmp_path / "grouped.csv"
+    df.to_csv(src, index=False)
+    out = tmp_path / "parts"
+    mp.main(["--source", str(src), "--out", str(out), "--alpha", "100"])
+    for name in ["client_1_train", "client_3_train", "test"]:
+        full = pd.read_csv(out / f"{name}.csv", usecols=["Label"])["Label"]
+        head = full.iloc[: max(200, len(full) // 10)]
+        for cls in sizes:
+            assert abs(head.eq(cls).mean() - full.eq(cls).mean()) < 0.08, (name, cls)
+
+
+def test_shuffling_keeps_the_same_rows_and_counts():
+    labels = synthetic_labels()
+    test_idx, splits = mp.partition(labels, 0.5, 42, 5, 0.2, 0.2)
+    assert not all(np.all(np.diff(tr) > 0) for tr, _ in splits)  # not in sorted pool order
+    counts = [mp.class_counts(labels[np.concatenate([tr, va])]) for tr, va in splits]
+    again = mp.partition(labels, 0.5, 42, 5, 0.2, 0.2)
+    assert counts == [mp.class_counts(labels[np.concatenate([tr, va])]) for tr, va in again[1]]
+    assert all(np.array_equal(a, b) for (a, _), (b, _) in zip(splits, again[1]))  # deterministic
