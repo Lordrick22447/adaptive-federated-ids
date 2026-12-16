@@ -15,7 +15,7 @@ from flwr.simulation import run_simulation
 
 from fedids.client_app import app as client_app
 from fedids.server_app import STRATEGIES, build_server_app
-from fedids.task import BALANCING_OPTIONS
+from fedids.task import BALANCING_OPTIONS, STEP_MATCH_OPTIONS
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
 
@@ -46,6 +46,9 @@ def parse_args():
                    help="SMOTE: oversample each minority class up to min(target, local majority count)")
     p.add_argument("--class-weight-cap", type=float, default=10.0,
                    help="class_weights: cap on each class's loss weight")
+    p.add_argument("--step-match", choices=STEP_MATCH_OPTIONS, default="none",
+                   help="smote: control run on real rows only, where each client takes as many optimizer "
+                        "steps as --balancing smote would give it (requires --balancing none)")
     p.add_argument("--runs-dir", type=Path, default=RUNS_DIR,
                    help="parent folder for the run's output folder (default: f1/runs)")
     return p.parse_args()
@@ -55,6 +58,8 @@ def main():
     args = parse_args()
     if not 0 <= args.train_fraction <= 1:
         sys.exit("--train-fraction must be between 0 and 1")
+    if args.step_match != "none" and args.balancing != "none":
+        sys.exit("--step-match is a no-balancing control; use it with --balancing none")
     runs_dir = args.runs_dir
     del args.runs_dir  # not a training setting
     cfg = {k.replace("_", "-"): v for k, v in vars(args).items()}
@@ -62,13 +67,17 @@ def main():
     if args.data_dir:
         meta = args.data_dir / "partition_metadata.json"
         if meta.is_file():
-            cfg["dirichlet-alpha"] = json.loads(meta.read_text(encoding="utf-8")).get("dirichlet_alpha")
+            meta = json.loads(meta.read_text(encoding="utf-8"))
+            cfg["dirichlet-alpha"] = meta.get("dirichlet_alpha")
+            cfg["partition-seed"] = meta.get("seed")
     if cfg["train-fraction"] > 0:
         cfg["max-train-rows"] = None  # not used: each client takes train-fraction of its partition
     cfg["f1-labels"] = "classes present in each evaluation set's true labels"
     cfg["client-seed"] = "SeedSequence(seed, client-id, server-round)"
 
     tag = "" if args.balancing == "none" else "_bal-" + args.balancing.replace("+", "-")
+    if args.step_match != "none":
+        tag += f"_steps-{args.step_match}"
     out_dir = runs_dir / f"{datetime.now():%Y%m%d-%H%M%S}_{cfg['strategy']}{tag}"
     out_dir.mkdir(parents=True, exist_ok=False)  # never reuse/overwrite a run folder
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")

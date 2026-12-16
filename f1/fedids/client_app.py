@@ -1,11 +1,13 @@
 """Flower ClientApp: each simulated client trains the global MLP on its own partition."""
 
+import math
+
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
 from fedids.task import (
     MLP, class_bitmask, evaluate, load_split, local_balance, partition_train_rows, preprocessing,
-    round_seed, rows_for_fraction, train,
+    round_seed, rows_for_fraction, smote_matched_steps, train,
 )
 
 app = ClientApp()
@@ -40,13 +42,20 @@ def train_fn(msg: Message, context: Context):
         smote_target=int(cfg.get("smote-target", 1000)), weight_cap=float(cfg.get("class-weight-cap", 10.0)),
     )
 
+    epochs, batch_size = int(cfg["local-epochs"]), int(cfg["batch-size"])
+    if str(cfg.get("step-match", "none")) == "smote":
+        # Control: real rows only, but as many optimizer steps as SMOTE would give this client.
+        steps = smote_matched_steps(y, epochs, batch_size, int(cfg.get("smote-target", 1000)))
+    else:
+        steps = epochs * math.ceil(len(y) / batch_size)
     train_loss = train(
         model, x, y,
-        epochs=int(cfg["local-epochs"]),
+        epochs=epochs,
         lr=float(cfg["lr"]),
-        batch_size=int(cfg["batch-size"]),
+        batch_size=batch_size,
         seed=seed,
         class_weight=weight,
+        total_steps=steps,
     )
 
     xv, yv = load_split(f"client_{cid}_val", int(cfg["max-eval-rows"]), data_dir)
@@ -56,6 +65,7 @@ def train_fn(msg: Message, context: Context):
         # Real training rows only: synthetic SMOTE rows must not change aggregation weights.
         "num-examples": bal["real_rows"],
         "synthetic-rows": bal["synthetic"],
+        "local-steps": steps,
         # Which classes SMOTE oversampled / skipped (single local row) this round, as class bitmasks;
         # the server decodes them to names in client_train_metrics.csv.
         "smote-oversampled": class_bitmask(bal["oversampled"]),

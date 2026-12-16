@@ -12,14 +12,15 @@ from fedids import strategy as quality
 from fedids.task import MLP, evaluate, load_split, per_class_metrics, preprocessing
 
 CLIENT_CONFIG_KEYS = ("max-train-rows", "train-fraction", "max-eval-rows", "local-epochs", "lr", "batch-size", "seed",
-                      "data-dir", "balancing", "smote-target", "class-weight-cap")
+                      "data-dir", "balancing", "smote-target", "class-weight-cap", "step-match")
 # Defaults for settings older configs may not have.
-CLIENT_CONFIG_DEFAULTS = {"data-dir": "", "balancing": "none", "smote-target": 1000, "class-weight-cap": 10.0}
+CLIENT_CONFIG_DEFAULTS = {"data-dir": "", "balancing": "none", "smote-target": 1000, "class-weight-cap": 10.0,
+                          "step-match": "none"}
 SMOTE_LOG_KEYS = ("smote-oversampled", "smote-skipped")
 # Both aggregate client replies in client-id order, so a seed reproduces bit-for-bit.
 STRATEGIES = {"fedavg": quality.OrderedFedAvg, "quality_aware": quality.QualityAwareFedAvg}
 # Per-client bookkeeping keys that should not be averaged into round-level metrics.
-PER_CLIENT_KEYS = ("client-id", "partition-train-rows", "synthetic-rows", *SMOTE_LOG_KEYS, "smote-k-min", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
+PER_CLIENT_KEYS = ("client-id", "partition-train-rows", "synthetic-rows", "local-steps", *SMOTE_LOG_KEYS, "smote-k-min", quality.RAW_KEY, quality.WEIGHT_KEY, quality.USED_SCORE_KEY, quality.FALLBACK_KEY)
 
 
 def _write_csv(path, rows):

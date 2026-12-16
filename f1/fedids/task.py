@@ -140,6 +140,21 @@ def smote_resample(x, y, seed, target=1000, k_max=5):
     return x, y, info
 
 
+STEP_MATCH_OPTIONS = ("none", "smote")
+
+
+def smote_synthetic_rows(y, target=1000):
+    """How many rows smote_resample would add for these labels (same rules, nothing generated)."""
+    _, counts = np.unique(y.numpy(), return_counts=True)
+    goal = min(target, int(counts.max()))
+    return int(sum(goal - n for n in counts.tolist() if 2 <= n < goal))
+
+
+def smote_matched_steps(y, epochs, batch_size, target=1000):
+    """Optimizer steps a SMOTE client with these labels takes: epochs * ceil((real + synthetic) / batch)."""
+    return epochs * math.ceil((len(y) + smote_synthetic_rows(y, target)) / batch_size)
+
+
 def local_balance(x, y, option, seed, n_classes, smote_target=1000, weight_cap=10.0):
     """Apply one balancing option to a client's local training rows.
 
@@ -174,14 +189,24 @@ def class_weights(y, n_classes, cap=10.0):
     return torch.tensor(np.minimum(w, cap), dtype=torch.float32)
 
 
-def train(model, x, y, epochs, lr, batch_size, seed, class_weight=None):
+def train(model, x, y, epochs, lr, batch_size, seed, class_weight=None, total_steps=None):
+    """Local training; returns the mean loss per row seen.
+
+    total_steps (step-matched control): ignore `epochs` and take exactly this many optimizer steps,
+    starting a new reshuffled pass over the same rows whenever one ends; the last pass may be partial.
+    """
+    if total_steps is not None and total_steps < 1:
+        raise ValueError(f"total_steps must be at least 1, got {total_steps}")
     torch.manual_seed(seed)
     loader = DataLoader(TensorDataset(x, y), batch_size=batch_size, shuffle=True)
     optimiser = torch.optim.Adam(model.parameters(), lr=lr)
     loss_fn = nn.CrossEntropyLoss(weight=class_weight)
     model.train()
     total, seen = 0.0, 0
-    for _ in range(epochs):
+    if total_steps is None:
+        total_steps = epochs * len(loader)
+    steps = 0
+    while steps < total_steps:
         for xb, yb in loader:
             optimiser.zero_grad()
             loss = loss_fn(model(xb), yb)
@@ -189,6 +214,9 @@ def train(model, x, y, epochs, lr, batch_size, seed, class_weight=None):
             optimiser.step()
             total += loss.item() * len(yb)
             seen += len(yb)
+            steps += 1
+            if steps == total_steps:
+                break
     return total / seen
 
 
