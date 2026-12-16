@@ -24,6 +24,7 @@ Outputs (raw, unscaled features, same column order as f1/data) go to a NEW folde
 With --keep-f1-test (for heterogeneity sweeps), only f1/data's client train+validation rows are
 re-partitioned (steps 3-5) and f1/data/test.csv is copied unchanged, so every alpha is evaluated on
 exactly the same test rows as the existing runs (example: --keep-f1-test --alpha 0.1 --out ...).
+Use several --partition-seed values per alpha to separate the effect of alpha from one lucky draw.
 
 Examples (from f1/):
   .venv\\Scripts\\python make_partitions.py --source-from-f1-data --counts-only --out partitions_check
@@ -133,7 +134,9 @@ def parse_args(argv=None):
                      help="re-partition only f1/data client train+val rows; copy f1/data/test.csv unchanged")
     p.add_argument("--out", required=True, type=Path, help="new output folder (must not exist)")
     p.add_argument("--alpha", type=float, default=0.5, help="Dirichlet concentration (smaller = more skewed)")
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--partition-seed", "--seed", dest="seed", type=int, default=42,
+                   help="seed for this partition draw: client shares, which rows go where, the client "
+                        "train/val split and row order. Independent of run_fedavg.py --seed (training)")
     p.add_argument("--clients", type=int, default=5)
     p.add_argument("--test-size", type=float, default=0.2)
     p.add_argument("--val-fraction", type=float, default=0.2)
