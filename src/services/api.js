@@ -157,6 +157,12 @@ export async function getFlowerRuns() {
   return mockEnvelope({ count: 0, runs: [], note: 'No Flower runs in mock mode.' });
 }
 
+/** GET /api/controlled-summary — Flower controlled runs and the matched centralised baseline */
+export async function getControlledSummary() {
+  if (USE_MOCK) throw new Error('Controlled-run results are unavailable in mock mode.');
+  return fetchJson('/controlled-summary');
+}
+
 const MOCK_LIVE_ERROR = 'Live Flower simulation is unavailable in mock mode.';
 
 /** GET /api/flower-live — fixed settings and the most recent live run (or null) */

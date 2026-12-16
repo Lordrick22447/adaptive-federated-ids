@@ -1,8 +1,44 @@
-import { getGlobalModelStats } from '../services/api';
+import { getControlledSummary, getGlobalModelStats } from '../services/api';
 import { useApi } from '../hooks/useApi';
 import { StatCard, Card, LoadingSpinner, ErrorMessage, PageHeader, Badge } from '../components/ui';
 import ConvergenceChart from '../components/charts/ConvergenceChart';
+import ControlledSummaryTable, { EARLIER_LABEL, setupText } from '../components/ControlledSummary';
 import { fixed, pct, text } from '../utils/format';
+
+// Final-model comparison and per-round test loss from the Flower controlled runs.
+function ControlledModelCard() {
+  const { data: summary, loading, error, refetch } = useApi(getControlledSummary);
+  if (loading) return <LoadingSpinner message="Loading controlled runs..." />;
+  if (error) return <ErrorMessage message={error} onRetry={refetch} />;
+
+  const qa = Object.fromEntries(summary.strategies.quality_aware.roundMeans.map((r) => [r.round, r.loss]));
+  const allLosses = summary.strategies.fedavg.roundMeans.map((r) => ({ round: r.round, fedavg: r.loss, quality: qa[r.round] }));
+  // Round 0 (untrained model) loss is far larger than later rounds; it is stated in text, not plotted.
+  const initial = allLosses.find((r) => r.round === 0);
+  const losses = allLosses.filter((r) => r.round >= 1);
+
+  return (
+    <div className="mb-10 space-y-6">
+      <Card title="Global Model — Flower Controlled Runs" subtitle={setupText(summary)}>
+        <ControlledSummaryTable summary={summary} />
+      </Card>
+      <Card
+        title="Test Loss per Round"
+        subtitle={`Mean across seeds on the fixed test subset, rounds 1–${losses.at(-1)?.round ?? ''}.`
+          + (initial ? ` Round 0 (untrained initial model) mean loss: FedAvg ${fixed(initial.fedavg, 2)}, quality-aware ${fixed(initial.quality, 2)} — not plotted, as it would flatten the scale.` : '')
+          + ' The centralised baseline has no rounds.'}
+      >
+        <ConvergenceChart
+          data={losses}
+          series={[
+            { key: 'fedavg', name: 'FedAvg', color: '#f59e0b' },
+            { key: 'quality', name: 'Quality-aware', color: '#3b82f6' },
+          ]}
+        />
+      </Card>
+    </div>
+  );
+}
 
 export default function GlobalModel() {
   const { data: model, loading, error, refetch } = useApi(getGlobalModelStats);
@@ -17,8 +53,18 @@ export default function GlobalModel() {
       <PageHeader
         title="Global Model"
         subtitle="Aggregated federated model metrics from saved experiments"
-        badge={model.mock ? 'Mock data (development)' : 'Saved experiment artifacts'}
+        badge={model.mock ? 'Mock data (development)' : 'Flower controlled runs'}
       />
+
+      <ControlledModelCard />
+
+      <div className="mb-6 border-t border-surface-border pt-6">
+        <h2 className="text-lg font-semibold text-white">{EARLIER_LABEL}</h2>
+        <p className="mt-1 text-xs text-gray-500">
+          Older artifacts/ results: a different, more class-balanced test set and smaller client data.
+          Not comparable with the controlled runs above.
+        </p>
+      </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <Badge variant="ready">Offline results</Badge>

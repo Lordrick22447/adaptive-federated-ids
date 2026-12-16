@@ -8,6 +8,7 @@ live federation. POST /api/predict runs the saved MLP (see inference.py).
 import csv
 import json
 import os
+import statistics
 from pathlib import Path
 from typing import Any, Optional
 
@@ -545,6 +546,126 @@ def flower_runs():
                 "or a research conclusion.",
         "count": len(runs),
         "runs": runs,
+    }
+
+
+# --- Controlled experiment summary (Flower controlled runs + matched centralised baseline) ---
+
+CENTRALISED_DIR_NAME = "centralised"
+FEDERATED_STRATEGIES = ("fedavg", "quality_aware")
+# Settings that must be identical for runs to belong to one controlled experiment.
+SIGNATURE_KEYS = ("rounds", "num-clients", "train-fraction", "max-train-rows", "max-eval-rows",
+                  "max-test-rows", "local-epochs", "lr", "batch-size")
+SUMMARY_METRICS = (("accuracy", "accuracy"), ("macroF1", "macro_f1"), ("weightedF1", "weighted_f1"))
+
+
+def _mean_std(values):
+    return {
+        "mean": statistics.mean(values),
+        "std": statistics.stdev(values) if len(values) > 1 else None,  # sample std (n - 1)
+    }
+
+
+def _summarise(runs):
+    """Per-seed final metrics plus mean and sample std across seeds."""
+    rows = sorted(runs, key=lambda r: r["seed"])
+    return {
+        "n": len(rows),
+        "runs": rows,
+        **{key: _mean_std([r[key] for r in rows]) for key, _ in SUMMARY_METRICS},
+    }
+
+
+def _round_means(runs):
+    """Mean test metrics per round across seeds, for rounds every run has."""
+    by_round = {}
+    for run in runs:
+        for row in run["rounds"]:
+            by_round.setdefault(row.get("round"), []).append(row)
+    out = []
+    for rnd in sorted(r for r in by_round if r is not None):
+        rows = by_round[rnd]
+        if len(rows) != len(runs):
+            continue
+        out.append({"round": rnd, "loss": statistics.mean(r["loss"] for r in rows),
+                    **{key: statistics.mean(r[col] for r in rows) for key, col in SUMMARY_METRICS}})
+    return out
+
+
+def _controlled_federated_runs():
+    """Largest group of completed multi-round subset runs sharing one configuration."""
+    if not FLOWER_RUNS_DIR.is_dir():
+        return None, []
+    groups = {}
+    for d in sorted(FLOWER_RUNS_DIR.iterdir()):
+        run = _read_run(d) if d.is_dir() else None
+        if not run or run["kind"] != "subset" or run["strategy"] not in FEDERATED_STRATEGIES:
+            continue
+        sig = tuple(run["config"].get(k) for k in SIGNATURE_KEYS)
+        groups.setdefault(sig, []).append(run)
+    # A controlled experiment needs both strategies; ties go to the most recent group.
+    complete = [(sig, runs) for sig, runs in groups.items()
+                if {r["strategy"] for r in runs} == set(FEDERATED_STRATEGIES)]
+    if not complete:
+        return None, []
+    sig, runs = max(complete, key=lambda item: (len(item[1]), max(r["id"] for r in item[1])))
+    return dict(zip(SIGNATURE_KEYS, sig)), runs
+
+
+def _matching_centralised_runs(signature):
+    """Completed centralised baseline runs trained on the same rows and test subset."""
+    root = FLOWER_RUNS_DIR / CENTRALISED_DIR_NAME
+    if not root.is_dir():
+        return []
+    expected_epochs = (signature.get("rounds") or 0) * (signature.get("local-epochs") or 0)
+    out = []
+    for d in sorted(root.iterdir()):
+        try:
+            status = json.loads((d / "status.json").read_text(encoding="utf-8"))
+            cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+            rows = _read_run_csv(d / "test_metrics.csv")
+        except (OSError, ValueError):
+            continue
+        if not status.get("completed") or not rows:
+            continue
+        if (cfg.get("train-fraction") != signature.get("train-fraction")
+                or cfg.get("max-test-rows") != signature.get("max-test-rows")
+                or cfg.get("num-clients") != signature.get("num-clients")
+                or cfg.get("epochs") != expected_epochs):
+            continue
+        final = max(rows, key=lambda r: r.get("epoch") or 0)
+        out.append({"id": d.name, "seed": cfg.get("seed"), "testRows": final.get("test-rows"),
+                    "f1LabelCount": final.get("f1_label_count"),
+                    **{key: final.get(col) for key, col in SUMMARY_METRICS}})
+    return out
+
+
+@app.get("/api/controlled-summary")
+def controlled_summary():
+    signature, runs = _controlled_federated_runs()
+    if signature is None:
+        raise HTTPException(status_code=503,
+                            detail="No completed controlled Flower runs (both strategies) found in f1/runs.")
+    strategies = {}
+    for name in FEDERATED_STRATEGIES:
+        group = [r for r in runs if r["strategy"] == name]
+        finals = [{"id": r["id"], "seed": r["config"].get("seed"), "testRows": r["final"]["testRows"],
+                   **{key: r["final"][key] for key, _ in SUMMARY_METRICS}} for r in group]
+        strategies[name] = {**_summarise(finals), "roundMeans": _round_means(group)}
+    centralised = _matching_centralised_runs(signature)
+    label_counts = {r["rounds"][-1].get("f1_label_count") for r in runs if r["rounds"]}
+    test_rows = {r["final"]["testRows"] for r in runs}
+    return {
+        "source": "f1/runs (Flower controlled runs) and f1/runs/centralised (matched baseline)",
+        "note": "Controlled CPU-scale runs on per-client subsets and a fixed test subset; not "
+                "full-dataset results. The older artifacts/ results used a different test set and "
+                "are not comparable.",
+        "config": signature,
+        "testRows": test_rows.pop() if len(test_rows) == 1 else None,
+        "f1LabelCount": label_counts.pop() if len(label_counts) == 1 else None,
+        "seeds": sorted({r["config"].get("seed") for r in runs}),
+        "strategies": strategies,
+        "centralised": _summarise(centralised) if centralised else None,
     }
 
 

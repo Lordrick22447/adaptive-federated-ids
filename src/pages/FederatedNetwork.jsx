@@ -17,7 +17,7 @@ export default function FederatedNetwork() {
       <PageHeader
         title="Federated Network"
         subtitle="Visual topology of the federated learning infrastructure"
-        badge="Simulation"
+        badge="Earlier experiment, different test set"
       />
 
       <div className="mb-6 rounded-lg border border-accent-green/20 bg-accent-green/5 px-4 py-3">

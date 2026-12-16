@@ -40,7 +40,7 @@ const SERIES = [
   { key: 'macroF1', name: 'Macro F1' },
 ];
 
-export default function PerformanceLineChart({ data }) {
+export default function PerformanceLineChart({ data, domain = [0.6, 1] }) {
   // Only draw series that have at least one saved value.
   const series = SERIES.filter(({ key }) => data.some((d) => typeof d[key] === 'number'));
   return (
@@ -54,7 +54,7 @@ export default function PerformanceLineChart({ data }) {
           label={{ value: 'Communication Round', position: 'insideBottom', offset: -2, fill: '#6b7280', fontSize: 11 }}
         />
         <YAxis
-          domain={[0.6, 1]}
+          domain={domain}
           stroke="#6b7280"
           tick={{ fill: '#9ca3af', fontSize: 12 }}
           tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}

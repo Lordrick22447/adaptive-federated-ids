@@ -15,7 +15,7 @@ export default function Dataset() {
       <PageHeader
         title="Dataset"
         subtitle="Network-flow data used in the saved experiments"
-        badge={dataset.mock ? 'Mock data (development)' : 'Saved experiment artifacts'}
+        badge={dataset.mock ? 'Mock data (development)' : 'Earlier experiment, different test set'}
       />
 
       <div className="mb-8 grid gap-6 lg:grid-cols-3">

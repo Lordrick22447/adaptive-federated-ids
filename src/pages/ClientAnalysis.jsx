@@ -27,7 +27,7 @@ export default function ClientAnalysis() {
       <PageHeader
         title="Client Analysis"
         subtitle="Non-IID data distribution and local model performance per client"
-        badge="Simulated Client Data"
+        badge="Earlier experiment, different test set"
       />
 
       <div className="mb-6 flex flex-wrap gap-2">

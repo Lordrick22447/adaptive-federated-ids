@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
-  getExperimentResults, getFlowerRuns, getLiveSimulation, getLiveSimulationRun, startLiveSimulation,
+  getControlledSummary, getExperimentResults, getFlowerRuns, getLiveSimulation, getLiveSimulationRun,
+  startLiveSimulation,
 } from '../services/api';
+import ControlledSummaryTable, { EARLIER_LABEL, setupText } from '../components/ControlledSummary';
 import { useApi } from '../hooks/useApi';
 import { Card, LoadingSpinner, ErrorMessage, PageHeader, DemoBadge } from '../components/ui';
 import { ExperimentComparisonChart } from '../components/charts/ExperimentBarChart';
@@ -278,6 +280,23 @@ function FlowerRunsCard() {
   );
 }
 
+// Headline comparison from the Flower controlled runs and the matched centralised baseline.
+function ControlledSummaryCard() {
+  const { data, loading, error } = useApi(getControlledSummary);
+  return (
+    <Card title="Controlled Experiment Summary" subtitle={data ? setupText(data) : 'Flower controlled runs and matched centralised baseline'} className="mb-8">
+      {loading && <LoadingSpinner message="Loading controlled runs..." />}
+      {error && <p className="text-sm text-accent-red">{error}</p>}
+      {data && (
+        <>
+          <ControlledSummaryTable summary={data} />
+          <p className="mt-2 text-xs text-gray-500">{data.note}</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function Experiments() {
   const { data, loading, error, refetch } = useApi(getExperimentResults);
 
@@ -292,15 +311,17 @@ export default function Experiments() {
     <div>
       <PageHeader
         title="Experiments"
-        subtitle="Centralised MLP, FedAvg, and quality-aware aggregation from saved experiment artifacts"
-        badge={data.mock ? 'Mock data (development)' : 'Saved experiment artifacts'}
+        subtitle="Centralised MLP, FedAvg, and quality-aware aggregation"
+        badge={data.mock ? 'Mock data (development)' : 'Flower controlled runs'}
       />
 
-      <Card title="Performance Comparison" subtitle="Grouped metrics by method and experimental setting" className="mb-8">
+      <ControlledSummaryCard />
+
+      <Card title="Performance Comparison" subtitle={`${EARLIER_LABEL} — grouped metrics by method and setting (artifacts/)`} className="mb-8">
         <ExperimentComparisonChart data={results} />
       </Card>
 
-      <Card title="Detailed Results" subtitle="Unavailable = not recorded in the saved artifacts" className="mb-8">
+      <Card title="Detailed Results" subtitle={`${EARLIER_LABEL} — Unavailable = not recorded in the saved artifacts`} className="mb-8">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -332,7 +353,7 @@ export default function Experiments() {
       {Object.keys(summary).length > 0 && (
         <Card
           title="Non-IID Repeatability"
-          subtitle={`Mean ± std (percentage points) across ${seeds.size} seeds`}
+          subtitle={`${EARLIER_LABEL} — mean ± std (percentage points) across ${seeds.size} seeds`}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

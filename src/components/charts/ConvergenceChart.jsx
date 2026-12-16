@@ -24,7 +24,8 @@ function CustomTooltip({ active, payload, label }) {
   );
 }
 
-export default function ConvergenceChart({ data }) {
+// `series` ([{ key, name, color }]) replaces the default training/validation lines.
+export default function ConvergenceChart({ data, series }) {
   const hasValidation = data.some((d) => typeof d.validationLoss === 'number');
   return (
     <ResponsiveContainer width="100%" height={320}>
@@ -40,9 +41,15 @@ export default function ConvergenceChart({ data }) {
         />
         <Tooltip content={<CustomTooltip />} />
         <Legend wrapperStyle={{ fontSize: 12, color: '#9ca3af' }} />
-        <Line type="monotone" dataKey="trainingLoss" name="Training Loss" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} />
-        {hasValidation && (
-          <Line type="monotone" dataKey="validationLoss" name="Validation Loss" stroke="#ef4444" strokeWidth={2} dot={false} />
+        {series ? series.map((s) => (
+          <Line key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} />
+        )) : (
+          <>
+            <Line type="monotone" dataKey="trainingLoss" name="Training Loss" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} />
+            {hasValidation && (
+              <Line type="monotone" dataKey="validationLoss" name="Validation Loss" stroke="#ef4444" strokeWidth={2} dot={false} />
+            )}
+          </>
         )}
       </LineChart>
     </ResponsiveContainer>
