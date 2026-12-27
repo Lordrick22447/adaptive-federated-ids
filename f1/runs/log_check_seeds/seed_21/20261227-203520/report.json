@@ -1,0 +1,380 @@
+{
+  "seed": 21,
+  "testRows": 50000,
+  "missLine": 0.3253965955435369,
+  "doubtLine": 0.3253965955435369,
+  "globalModel": "runs/ablation/smote/20261216-111718_quality_aware_bal-smote/global_model.pt",
+  "treesPerSite": 30,
+  "models": {
+    "global": {
+      "attacks": 9850,
+      "attacksFlagged": 9087,
+      "benign": 40150,
+      "falseAlarms": 1019,
+      "macroF1": 0.6920882082133297,
+      "perClass": {
+        "Bot": [
+          22,
+          33
+        ],
+        "DDoS": [
+          2063,
+          2253
+        ],
+        "DoS GoldenEye": [
+          179,
+          187
+        ],
+        "DoS Hulk": [
+          3576,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          74,
+          93
+        ],
+        "DoS slowloris": [
+          94,
+          102
+        ],
+        "FTP-Patator": [
+          140,
+          156
+        ],
+        "PortScan": [
+          2805,
+          2829
+        ],
+        "SSH-Patator": [
+          99,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          22,
+          24
+        ],
+        "Web Attack - XSS": [
+          13,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 750,
+        "realMisses": 706,
+        "doubted": 997,
+        "doubtedFalseAlarms": 980
+      }
+    },
+    "site-1": {
+      "attacks": 9850,
+      "attacksFlagged": 8196,
+      "benign": 40150,
+      "falseAlarms": 806,
+      "macroF1": 0.5051876061281827,
+      "perClass": {
+        "Bot": [
+          22,
+          33
+        ],
+        "DDoS": [
+          1401,
+          2253
+        ],
+        "DoS GoldenEye": [
+          174,
+          187
+        ],
+        "DoS Hulk": [
+          3490,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          64,
+          93
+        ],
+        "DoS slowloris": [
+          9,
+          102
+        ],
+        "FTP-Patator": [
+          154,
+          156
+        ],
+        "PortScan": [
+          2780,
+          2829
+        ],
+        "SSH-Patator": [
+          99,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          3,
+          24
+        ],
+        "Web Attack - XSS": [
+          0,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 1635,
+        "realMisses": 1590,
+        "doubted": 778,
+        "doubtedFalseAlarms": 768
+      }
+    },
+    "site-2": {
+      "attacks": 9850,
+      "attacksFlagged": 9235,
+      "benign": 40150,
+      "falseAlarms": 1470,
+      "macroF1": 0.6385722286801508,
+      "perClass": {
+        "Bot": [
+          30,
+          33
+        ],
+        "DDoS": [
+          2248,
+          2253
+        ],
+        "DoS GoldenEye": [
+          184,
+          187
+        ],
+        "DoS Hulk": [
+          3502,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          92,
+          93
+        ],
+        "DoS slowloris": [
+          76,
+          102
+        ],
+        "FTP-Patator": [
+          155,
+          156
+        ],
+        "PortScan": [
+          2814,
+          2829
+        ],
+        "SSH-Patator": [
+          99,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          22,
+          24
+        ],
+        "Web Attack - XSS": [
+          13,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 611,
+        "realMisses": 570,
+        "doubted": 1457,
+        "doubtedFalseAlarms": 1428
+      }
+    },
+    "site-3": {
+      "attacks": 9850,
+      "attacksFlagged": 9087,
+      "benign": 40150,
+      "falseAlarms": 526,
+      "macroF1": 0.7331453298560037,
+      "perClass": {
+        "Bot": [
+          23,
+          33
+        ],
+        "DDoS": [
+          2173,
+          2253
+        ],
+        "DoS GoldenEye": [
+          176,
+          187
+        ],
+        "DoS Hulk": [
+          3572,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          67,
+          93
+        ],
+        "DoS slowloris": [
+          94,
+          102
+        ],
+        "FTP-Patator": [
+          128,
+          156
+        ],
+        "PortScan": [
+          2719,
+          2829
+        ],
+        "SSH-Patator": [
+          99,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          23,
+          24
+        ],
+        "Web Attack - XSS": [
+          13,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 752,
+        "realMisses": 706,
+        "doubted": 506,
+        "doubtedFalseAlarms": 489
+      }
+    },
+    "site-4": {
+      "attacks": 9850,
+      "attacksFlagged": 9749,
+      "benign": 40150,
+      "falseAlarms": 2392,
+      "macroF1": 0.6234694169000562,
+      "perClass": {
+        "Bot": [
+          25,
+          33
+        ],
+        "DDoS": [
+          2249,
+          2253
+        ],
+        "DoS GoldenEye": [
+          168,
+          187
+        ],
+        "DoS Hulk": [
+          4018,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          81,
+          93
+        ],
+        "DoS slowloris": [
+          97,
+          102
+        ],
+        "FTP-Patator": [
+          155,
+          156
+        ],
+        "PortScan": [
+          2818,
+          2829
+        ],
+        "SSH-Patator": [
+          100,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          24,
+          24
+        ],
+        "Web Attack - XSS": [
+          14,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 101,
+        "realMisses": 78,
+        "doubted": 2383,
+        "doubtedFalseAlarms": 2332
+      }
+    },
+    "site-5": {
+      "attacks": 9850,
+      "attacksFlagged": 9583,
+      "benign": 40150,
+      "falseAlarms": 1867,
+      "macroF1": 0.5917963372733674,
+      "perClass": {
+        "Bot": [
+          22,
+          33
+        ],
+        "DDoS": [
+          2248,
+          2253
+        ],
+        "DoS GoldenEye": [
+          182,
+          187
+        ],
+        "DoS Hulk": [
+          3883,
+          4059
+        ],
+        "DoS Slowhttptest": [
+          93,
+          93
+        ],
+        "DoS slowloris": [
+          53,
+          102
+        ],
+        "FTP-Patator": [
+          155,
+          156
+        ],
+        "PortScan": [
+          2811,
+          2829
+        ],
+        "SSH-Patator": [
+          100,
+          100
+        ],
+        "Web Attack - Brute Force": [
+          22,
+          24
+        ],
+        "Web Attack - XSS": [
+          14,
+          14
+        ]
+      },
+      "secondCheck": {
+        "possibleMisses": 255,
+        "realMisses": 230,
+        "doubted": 1846,
+        "doubtedFalseAlarms": 1809
+      }
+    }
+  },
+  "checkerAlone": {
+    "attacks": 9850,
+    "attacksFlagged": 9776,
+    "benign": 40150,
+    "falseAlarms": 83
+  },
+  "settings": {
+    "rounds": 10,
+    "trainFraction": 0.05,
+    "lr": 0.001,
+    "batchSize": 256,
+    "smoteTarget": 1000,
+    "valFraction": 0.2,
+    "missFalseRate": 0.002,
+    "doubtRate": 0.01
+  }
+}

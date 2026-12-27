@@ -1,0 +1,23 @@
+{
+  "strategy": "fedavg",
+  "rounds": 10,
+  "num-clients": 5,
+  "max-train-rows": null,
+  "train-fraction": 0.05,
+  "max-eval-rows": 1000,
+  "max-test-rows": 50000,
+  "local-epochs": 1,
+  "lr": 0.001,
+  "batch-size": 256,
+  "seed": 123,
+  "cpus-per-client": 1.0,
+  "data-dir": "C:\\Users\\elvin\\Documents\\Final Year Project\\Adaptive_Federated_IDS\\f1\\partitions\\multiseed\\alpha_0.1\\pseed_303",
+  "balancing": "none",
+  "smote-target": 1000,
+  "class-weight-cap": 10.0,
+  "step-match": "none",
+  "dirichlet-alpha": 0.1,
+  "partition-seed": 303,
+  "f1-labels": "classes present in each evaluation set's true labels",
+  "client-seed": "SeedSequence(seed, client-id, server-round)"
+}

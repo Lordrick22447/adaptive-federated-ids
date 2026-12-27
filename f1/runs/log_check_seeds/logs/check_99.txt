@@ -1,0 +1,13 @@
+site 1: 15409 rows, 4.7s
+site 2: 21138 rows, 3.9s
+site 3: 34368 rows, 5.6s
+site 4: 10608 rows, 2.5s
+site 5: 8971 rows, 2.0s
+{"seed": 99, "testRows": 50000, "missLine": 0.3220137200058624, "doubtLine": 0.3220137200058624, "globalModel": "runs/log_check_seeds/global_99/20261227-203649_quality_aware_bal-smote/global_model.pt", "treesPerSite": 30, "checkerAlone": {"attacks": 9850, "attacksFlagged": 9778, "benign": 40150, "falseAlarms": 84}, "settings": {"rounds": 10, "trainFraction": 0.05, "lr": 0.001, "batchSize": 256, "smoteTarget": 1000, "valFraction": 0.2, "missFalseRate": 0.002, "doubtRate": 0.01}}
+global {'attacks': 9850, 'attacksFlagged': 9062, 'benign': 40150, 'falseAlarms': 976, 'macroF1': 0.6916636010473857, 'secondCheck': {'possibleMisses': 779, 'realMisses': 734, 'doubted': 955, 'doubtedFalseAlarms': 937}}
+site-1 {'attacks': 9850, 'attacksFlagged': 8149, 'benign': 40150, 'falseAlarms': 900, 'macroF1': 0.4917301118154997, 'secondCheck': {'possibleMisses': 1684, 'realMisses': 1638, 'doubted': 871, 'doubtedFalseAlarms': 862}}
+site-2 {'attacks': 9850, 'attacksFlagged': 9159, 'benign': 40150, 'falseAlarms': 1093, 'macroF1': 0.6534349167771659, 'secondCheck': {'possibleMisses': 691, 'realMisses': 648, 'doubted': 1081, 'doubtedFalseAlarms': 1052}}
+site-3 {'attacks': 9850, 'attacksFlagged': 8805, 'benign': 40150, 'falseAlarms': 352, 'macroF1': 0.7217442208471049, 'secondCheck': {'possibleMisses': 1039, 'realMisses': 990, 'doubted': 334, 'doubtedFalseAlarms': 317}}
+site-4 {'attacks': 9850, 'attacksFlagged': 9737, 'benign': 40150, 'falseAlarms': 2490, 'macroF1': 0.6177325808554244, 'secondCheck': {'possibleMisses': 117, 'realMisses': 91, 'doubted': 2482, 'doubtedFalseAlarms': 2432}}
+site-5 {'attacks': 9850, 'attacksFlagged': 9537, 'benign': 40150, 'falseAlarms': 2069, 'macroF1': 0.5603125281575811, 'secondCheck': {'possibleMisses': 309, 'realMisses': 280, 'doubted': 2053, 'doubtedFalseAlarms': 2014}}
+saved runs\log_check_seeds\seed_99\20261227-203734

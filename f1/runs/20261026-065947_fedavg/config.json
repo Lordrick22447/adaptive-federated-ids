@@ -1,0 +1,16 @@
+{
+  "strategy": "fedavg",
+  "rounds": 10,
+  "num-clients": 5,
+  "max-train-rows": null,
+  "train-fraction": 0.05,
+  "max-eval-rows": 1000,
+  "max-test-rows": 50000,
+  "local-epochs": 1,
+  "lr": 0.001,
+  "batch-size": 256,
+  "seed": 42,
+  "cpus-per-client": 1.0,
+  "f1-labels": "classes present in each evaluation set's true labels",
+  "client-seed": "SeedSequence(seed, client-id, server-round)"
+}

@@ -1,0 +1,21 @@
+{
+  "strategy": "centralised",
+  "seed": 21,
+  "epochs": 10,
+  "matched-to": "Flower controlled runs: rounds x local epochs = epochs",
+  "train-fraction": 0.05,
+  "num-clients": 5,
+  "train-rows": 90494,
+  "train-rows-per-client": {
+    "1": 15409,
+    "2": 21138,
+    "3": 34368,
+    "4": 10608,
+    "5": 8971
+  },
+  "max-test-rows": 50000,
+  "lr": 0.001,
+  "batch-size": 256,
+  "scaler": "artifacts/standard_scaler.joblib (saved scaler, as in the Flower runs)",
+  "f1-labels": "classes present in each evaluation set's true labels"
+}
