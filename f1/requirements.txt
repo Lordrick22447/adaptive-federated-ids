@@ -1,0 +1,10 @@
+# Versions the saved runs were made with (Python 3.11). Install the CPU build of torch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+flwr[simulation]==1.42.0
+ray==2.55.1
+scikit-learn==1.6.1
+imbalanced-learn==0.14.2
+numpy==2.4.6
+pandas==3.1.0
+joblib==1.6.0
+pytest>=8.0
