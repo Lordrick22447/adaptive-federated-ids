@@ -13,8 +13,8 @@ import log_check  # noqa: E402
 from main import app  # noqa: E402
 
 client = TestClient(app)
-has_models = any(log_check.RUNS_DIR.glob("*/report.json")) and detector.TEST_FILE.is_file()
-local_only = pytest.mark.skipif(not has_models, reason="needs local f1/data and f1/runs/log_check")
+has_models = any(log_check.RUNS_DIR.glob("*/report.json"))
+local_only = pytest.mark.skipif(not (has_models and detector.TEST_FILE.is_file()), reason="needs local f1/data and f1/runs/log_check")
 
 
 @pytest.fixture(scope="module")
