@@ -19,9 +19,23 @@ __pycache__/
 # Secrets
 .env
 .env.*
+*.env
 !.env.example
+.enc
+.enc.*
+*.enc
 *.pem
 *.key
+*.p12
+*.pfx
+secrets/
+secrets.*
+credentials.*
+*credentials*.json
+*api_key*
+*api-key*
+*apikey*
+.claude/settings.local.json
 
 # OS / editor
 .DS_Store
