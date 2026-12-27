@@ -1,36 +1,83 @@
+@import '@fontsource-variable/montserrat';
+@import '@fontsource-variable/work-sans';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #44444d transparent;
+  }
+
   body {
-    @apply bg-surface text-gray-200 antialiased;
+    @apply bg-ink font-sans text-base text-white antialiased;
   }
 
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold tracking-tight;
+    text-wrap: balance;
   }
 
-  ::-webkit-scrollbar-track {
-    @apply bg-surface;
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-ember;
   }
 
-  ::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-surface-border;
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
-  .card {
-    @apply rounded-lg border border-surface-border bg-surface-card p-5;
+  .page {
+    @apply mx-auto w-full max-w-page px-5 sm:px-8;
   }
 
-  .stat-value {
-    @apply text-2xl font-semibold tracking-tight text-white;
+  .panel {
+    @apply rounded-xl border border-line bg-panel;
   }
 
-  .section-title {
-    @apply text-sm font-medium uppercase tracking-wider text-gray-400;
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
+
+  .btn-primary {
+    @apply btn bg-brand text-white hover:bg-[#b81322];
+  }
+
+  .btn-quiet {
+    @apply btn border border-white/40 text-white hover:border-white hover:bg-white/5;
+  }
+
+  .heat {
+    @apply bg-gradient-to-r from-[#ff3b30] to-[#ff9f1a] bg-clip-text text-transparent;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.arrive {
+  animation: arrive 0.25s ease-out;
 }

@@ -1,29 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-/**
- * Generic hook for async API calls with loading/error states.
- * @template T
- * @param {() => Promise<T>} fetchFn
- * @param {Array<unknown>} deps
- * @returns {{ data: T|null, loading: boolean, error: string|null, refetch: () => void }}
- */
-export function useApi(fetchFn, deps = []) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const refetch = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    fetchFn()
-      .then(setData)
-      .catch((err) => setError(err.message || 'An error occurred'))
-      .finally(() => setLoading(false));
-  }, deps);
-
+/** Load once on mount. Returns { data, error, loading, retry }. */
+export function useApi(load) {
+  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    refetch();
-  }, [refetch]);
-
-  return { data, loading, error, refetch };
+    let live = true;
+    setState((s) => ({ ...s, error: null, loading: true }));
+    load().then(
+      (data) => live && setState({ data, error: null, loading: false }),
+      (error) => live && setState({ data: null, error: error.message, loading: false })
+    );
+    return () => { live = false; };
+  }, [load, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { ...state, retry };
 }
