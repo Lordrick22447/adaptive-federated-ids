@@ -258,7 +258,7 @@ originally wrote rows grouped by source instead of shuffled. Runs train on the f
 so clients saw a badly skewed sample: at alpha 10, client 1's file was 5.9% DDoS, but its first 5% had
 none. Those runs measure that bug, not heterogeneity.
 
-The fix is commit `07bfd96`. The sweep was rerun in full on shuffled partitions (`runs/sweep_v2`), and
+The fix is the commit "Shuffle row order in generated partition files". The sweep was rerun in full on shuffled partitions (`runs/sweep_v2`), and
 only those rows (`sweep`) are used above. The reference, ablation and centralised runs use the
 original, already shuffled `f1/data` and were not affected.
 
