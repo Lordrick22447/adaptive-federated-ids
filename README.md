@@ -63,25 +63,35 @@ npm run dev
 
 Then open <http://localhost:5173>.
 
-### What works in a fresh copy
+### Add the dataset
 
-The dataset (about 900 MB) and the training runs are too large for this repository, so they are not included.
+The training runs and their models are included. The dataset is too large for the repository, so it is a separate
+download: `f1-data.zip` (284 MB) on the
+[Releases page](https://github.com/Lordrick22447/adaptive-federated-ids/releases).
 
-- **Works straight away:** Results, and Live detection with an older saved model and a small set of demo rows.
-- **Needs the data and runs:** Check a log, the training replay on How it works, and starting a live training run.
+Extract it into the `f1` folder, so that `f1/data/test.csv` exists. From the project folder:
 
-To rebuild the missing parts, put the exported CICIDS2017 partitions in `f1/data` (`client_1_train.csv` to
-`client_5_train.csv`, `client_1_val.csv` to `client_5_val.csv`, `test.csv` and `partition_metadata.json`), then:
+```powershell
+Expand-Archive "$HOME\Downloads\f1-data.zip" -DestinationPath f1
+```
+
+Without the dataset, the website still works, but Live detection and the built-in sample log use a small set of
+demo rows.
+
+### Train models yourself
+
+Only needed for new experiments and for the "Train one for real" button. Requires the dataset.
 
 ```powershell
 cd f1
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe run_fedavg.py --strategy quality_aware --rounds 10 --train-fraction 0.05 --max-eval-rows 1000 --max-test-rows 50000 --seed 42 --balancing smote --runs-dir runs/ablation/smote
-.\.venv\Scripts\python.exe run_fedavg.py --strategy fedavg --rounds 10 --train-fraction 0.05 --max-eval-rows 1000 --max-test-rows 50000 --seed 42 --balancing smote --runs-dir runs/ablation/smote
-.\.venv\Scripts\python.exe run_log_check.py --global-model runs/ablation/smote/<quality-aware run folder>/global_model.pt
+.\.venv\Scripts\python.exe run_fedavg.py --help
 ```
+
+The extra data splits used in the experiments (`f1/partitions`, 13 GB) are not included. `make_partitions.py`
+creates them again.
 
 ## Logs you can check
 
@@ -104,7 +114,7 @@ without them.
 |---|---|
 | `src` | The website (React, Vite, Tailwind) |
 | `backend` | The API (FastAPI). See [its README](backend/README.md) |
-| `f1` | Federated training, experiments and analysis (Flower, PyTorch) |
+| `f1` | Federated training, experiments and analysis (Flower, PyTorch). Saved runs are in `f1/runs` |
 | `artifacts` | Earlier saved models and results |
 | `sample_logs` | Two example logs |
 | `docs` | Project audit |
