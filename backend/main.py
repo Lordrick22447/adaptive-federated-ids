@@ -9,18 +9,40 @@ import csv
 import json
 import os
 import statistics
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 import artifact_store as store
+import detector
+import findings
 import flower_live
 import inference
+import log_check
 
-app = FastAPI(title="Adaptive Quality-Aware FL IDS — Artifact API", version="0.1.0")
+
+def _warm_up():
+    """Load the detector in the background so the first page view is not slow."""
+    try:
+        detector.overview()
+    except Exception:  # noqa: BLE001 - the endpoints report the real reason when called
+        pass
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=_warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Adaptive Quality-Aware FL IDS — Artifact API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -667,6 +689,71 @@ def controlled_summary():
         "strategies": strategies,
         "centralised": _summarise(centralised) if centralised else None,
     }
+
+
+@app.get("/api/findings")
+def final_findings():
+    """The final controlled results (balancing, heterogeneity, quality-aware vs FedAvg), read from f1/analysis."""
+    try:
+        return findings.load()
+    except findings.FindingsUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# --- Live detection on recorded traffic (see detector.py) -----------------------------------
+
+def _detect(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except (inference.InferenceUnavailable, store.ArtifactMissing) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/detector")
+def detector_overview():
+    return _detect(detector.overview)
+
+
+@app.get("/api/detector/flows")
+def detector_flows(start: int = Query(0, ge=0), count: int = Query(20, ge=1, le=200), attack: Optional[str] = None):
+    try:
+        return _detect(detector.flows, start, count, attack)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"No recorded flows for '{attack}'.") from exc
+
+
+@app.get("/api/detector/flows/{flow_id}")
+def detector_flow(flow_id: int):
+    try:
+        return _detect(detector.explain, flow_id)
+    except IndexError as exc:
+        raise HTTPException(status_code=404, detail=f"No recorded flow {flow_id}.") from exc
+
+
+@app.get("/api/log-check")
+def log_check_servers():
+    return _detect(log_check.servers)
+
+
+@app.post("/api/log-check")
+async def log_check_run(request: Request):
+    body = await request.body()
+    if len(body) > log_check.MAX_BYTES:
+        raise HTTPException(status_code=413, detail="The log is too large (60 MB maximum).")
+    try:
+        return await run_in_threadpool(_detect, log_check.check, body.decode("utf-8", errors="replace"))
+    except log_check.LogError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/log-check/sample")
+def log_check_sample():
+    return PlainTextResponse(_detect(log_check.sample), media_type="text/csv")
+
+
+@app.get("/api/training-replay")
+def training_replay():
+    return _detect(detector.training_replay)
 
 
 # --- Live Flower simulation (separate process, one at a time) -----------------------------
