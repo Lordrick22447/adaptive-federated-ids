@@ -1,0 +1,102 @@
+{
+  "source": "f1/data/client_*_train.csv",
+  "sites": [
+    {
+      "client": 1,
+      "trainRows": 308176,
+      "classes": {
+        "BENIGN": 295744,
+        "PortScan": 8297,
+        "FTP-Patator": 2266,
+        "DoS GoldenEye": 742,
+        "DoS Hulk": 577,
+        "SSH-Patator": 353,
+        "Bot": 86,
+        "DoS Slowhttptest": 50,
+        "DoS slowloris": 29,
+        "Web Attack - XSS": 9,
+        "Infiltration": 7,
+        "DDoS": 6,
+        "Web Attack - Brute Force": 5,
+        "Web Attack - Sql Injection": 4,
+        "Heartbleed": 1
+      }
+    },
+    {
+      "client": 2,
+      "trainRows": 422744,
+      "classes": {
+        "BENIGN": 353274,
+        "PortScan": 30349,
+        "DDoS": 27975,
+        "DoS Hulk": 5073,
+        "DoS GoldenEye": 2714,
+        "DoS Slowhttptest": 1706,
+        "Bot": 565,
+        "FTP-Patator": 444,
+        "SSH-Patator": 374,
+        "Web Attack - Brute Force": 136,
+        "Web Attack - XSS": 115,
+        "DoS slowloris": 14,
+        "Infiltration": 5
+      }
+    },
+    {
+      "client": 3,
+      "trainRows": 687349,
+      "classes": {
+        "BENIGN": 632796,
+        "DoS Hulk": 33772,
+        "DDoS": 12246,
+        "PortScan": 4617,
+        "DoS slowloris": 1078,
+        "SSH-Patator": 1068,
+        "DoS GoldenEye": 701,
+        "Bot": 321,
+        "Web Attack - Brute Force": 315,
+        "FTP-Patator": 164,
+        "Web Attack - XSS": 143,
+        "DoS Slowhttptest": 119,
+        "Infiltration": 9
+      }
+    },
+    {
+      "client": 4,
+      "trainRows": 212151,
+      "classes": {
+        "DoS Hulk": 106819,
+        "BENIGN": 76443,
+        "PortScan": 12372,
+        "DDoS": 10191,
+        "DoS slowloris": 2575,
+        "FTP-Patator": 1780,
+        "SSH-Patator": 872,
+        "Web Attack - Brute Force": 447,
+        "DoS Slowhttptest": 267,
+        "DoS GoldenEye": 252,
+        "Bot": 74,
+        "Web Attack - XSS": 56,
+        "Infiltration": 3
+      }
+    },
+    {
+      "client": 5,
+      "trainRows": 179419,
+      "classes": {
+        "BENIGN": 95013,
+        "PortScan": 45958,
+        "DDoS": 31716,
+        "DoS GoldenEye": 2139,
+        "DoS Hulk": 1363,
+        "DoS Slowhttptest": 1358,
+        "SSH-Patator": 1072,
+        "FTP-Patator": 419,
+        "Bot": 202,
+        "Web Attack - XSS": 95,
+        "Web Attack - Brute Force": 68,
+        "Web Attack - Sql Injection": 10,
+        "Heartbleed": 6
+      }
+    }
+  ]
+}
