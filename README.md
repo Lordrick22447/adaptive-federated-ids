@@ -202,7 +202,6 @@ Full notes: [rare attacks and data splits](f1/analysis/step4_20261216/NOTES.md),
 
 **Limits**
 
-- The app replays recorded traffic. It does not watch a live network.
 - There is one dataset, from 2017, and the organisations are simulated.
 - Runs use 5% of the training data for 10 rounds.
 - Heartbleed, Infiltration and SQL injection do not appear in the test rows, so nothing here shows whether they can be
